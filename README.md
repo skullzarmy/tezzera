@@ -1,0 +1,1 @@
+a tessera plugin to add a tezos art view to a screen or section. follow wallet(s) or contract address(es) and select sort methods and update intervals. randomized sort offered. support of still images and preferably gifs and maaaaybe videos if not a stretch. using proper tezos fa and tzip metadata structures to find the best and smallest resolution for the device.
