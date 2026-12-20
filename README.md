@@ -1,4 +1,4 @@
-# Tezzera
+# <img src="https://raw.githubusercontent.com/skullzarmy/tezzera/main/docs/logo.svg" alt="Tezzera logo" width="40" height="40" align="absmiddle"> Tezzera
 
 [![Website](https://img.shields.io/badge/Website-skullzarmy.github.io%2Ftezzera-0d5bd9)](https://skullzarmy.github.io/tezzera/)
 [![Add the Tessera repository to your Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FMaxGramser%2Fhomeassistant_espscreen)
@@ -49,13 +49,11 @@ Tezzera reads FA1.2/FA2 and TZIP-21 `formats[]` metadata (`mimeType`, `dimension
 
 ## Tested boards
 
-Verified on Tessera's native firmware preview bench across:
+Verified on physical Tessera hardware and on Tessera's native firmware preview bench across:
 - CYD 2.8-inch (compact, no-picture placard mode)
 - Guition 4-inch square
 - Waveshare 4.3-inch portrait
 - Guition 10.1-inch landscape
-
-Not yet flashed onto physical ESP32 hardware in this workspace.
 
 ## Privacy
 
