@@ -1,0 +1,458 @@
+#pragma once
+
+#include <algorithm>
+#include <cctype>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+
+namespace esphome::tezzera {
+
+enum class AddressKind : uint8_t { INVALID = 0, WALLET = 1, CONTRACT = 2 };
+
+enum class MediaKind : uint8_t {
+  UNKNOWN = 0,
+  STILL = 1,
+  GIF = 2,
+  VIDEO = 3,
+  INTERACTIVE = 4,
+};
+
+enum class MediaFilter : uint8_t {
+  ALL = 0,
+  STILLS_AND_GIFS = 1,
+  STILLS_ONLY = 2,
+};
+
+enum class SortMethod : uint8_t {
+  NEWEST = 0,
+  OLDEST = 1,
+  RANDOM = 2,
+  POPULAR = 3,
+  TITLE = 4,
+};
+
+enum class Rendition : uint8_t {
+  NONE = 0,
+  THUMB288 = 1,
+  THUMB400 = 2,
+};
+
+struct SortParams {
+  const char *dir;
+  const char *field;
+};
+
+// Fixed-size POD-friendly record safe to store inside tessera::List in PSRAM
+// without heap-allocated std::string members competing for internal Wi-Fi RAM.
+struct Artwork {
+  char contract[40] = {};
+  char contract_alias[52] = {};
+  char token_id[32] = {};
+  char standard[8] = {};
+  char title[52] = {};
+  char creator[40] = {};
+  char primary_mime[36] = {};
+  char secondary_mime[36] = {};
+  uint16_t width = 0;
+  uint16_t height = 0;
+  uint32_t file_size = 0;
+  uint32_t timestamp = 0;
+  uint32_t transfers = 0;
+  MediaKind media_kind = MediaKind::UNKNOWN;
+};
+
+inline bool is_base58_char(char c) {
+  static constexpr const char *kAlphabet =
+      "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  return c != '\0' && std::strchr(kAlphabet, c) != nullptr;
+}
+
+// Copy UTF-8 string into fixed buffer without splitting a multi-byte character.
+inline void copy_utf8(char *dst, size_t dst_size, const char *src) {
+  if (!dst || dst_size == 0) return;
+  if (!src) {
+    dst[0] = '\0';
+    return;
+  }
+  const size_t len = std::strlen(src);
+  size_t n = std::min(len, dst_size - 1);
+  if (n < len) {
+    while (n > 0 && (static_cast<unsigned char>(src[n]) & 0xC0u) == 0x80u) {
+      --n;
+    }
+  }
+  if (n > 0) std::memcpy(dst, src, n);
+  dst[n] = '\0';
+}
+
+// Trim leading/trailing ASCII whitespace into a fixed buffer.
+inline void copy_trimmed(char *dst, size_t dst_size, const char *src) {
+  if (!dst || dst_size == 0) return;
+  if (!src) {
+    dst[0] = '\0';
+    return;
+  }
+  while (*src && std::isspace(static_cast<unsigned char>(*src))) ++src;
+  size_t len = std::strlen(src);
+  while (len > 0 && std::isspace(static_cast<unsigned char>(src[len - 1]))) --len;
+  size_t n = std::min(len, dst_size - 1);
+  if (n < len) {
+    while (n > 0 && (static_cast<unsigned char>(src[n]) & 0xC0u) == 0x80u) {
+      --n;
+    }
+  }
+  if (n > 0) std::memcpy(dst, src, n);
+  dst[n] = '\0';
+}
+
+inline int ascii_casecmp(const char *a, const char *b) {
+  if (!a) a = "";
+  if (!b) b = "";
+  while (*a && *b) {
+    const int ca = std::tolower(static_cast<unsigned char>(*a));
+    const int cb = std::tolower(static_cast<unsigned char>(*b));
+    if (ca != cb) return ca - cb;
+    ++a;
+    ++b;
+  }
+  return std::tolower(static_cast<unsigned char>(*a)) -
+         std::tolower(static_cast<unsigned char>(*b));
+}
+
+inline bool starts_with_ci(const char *s, const char *prefix) {
+  if (!s || !prefix) return false;
+  while (*prefix) {
+    if (std::tolower(static_cast<unsigned char>(*s)) !=
+        std::tolower(static_cast<unsigned char>(*prefix))) {
+      return false;
+    }
+    ++s;
+    ++prefix;
+  }
+  return true;
+}
+
+inline bool is_safe_token_id(const char *id) {
+  if (!id || !id[0]) return false;
+  for (size_t i = 0; id[i]; ++i) {
+    if (i >= 30 || !std::isdigit(static_cast<unsigned char>(id[i]))) return false;
+  }
+  return true;
+}
+
+inline AddressKind classify_address(const char *raw) {
+  if (!raw) return AddressKind::INVALID;
+  while (*raw && std::isspace(static_cast<unsigned char>(*raw))) ++raw;
+  size_t len = std::strlen(raw);
+  while (len > 0 && std::isspace(static_cast<unsigned char>(raw[len - 1]))) --len;
+  if (len != 36) return AddressKind::INVALID;
+  for (size_t i = 0; i < len; ++i) {
+    if (!is_base58_char(raw[i])) return AddressKind::INVALID;
+  }
+  if (raw[0] == 't' && raw[1] == 'z' &&
+      (raw[2] == '1' || raw[2] == '2' || raw[2] == '3' || raw[2] == '4')) {
+    return AddressKind::WALLET;
+  }
+  if (raw[0] == 'K' && raw[1] == 'T' && raw[2] == '1') {
+    return AddressKind::CONTRACT;
+  }
+  return AddressKind::INVALID;
+}
+
+inline MediaKind classify_single_mime(const char *mime) {
+  if (!mime || !mime[0]) return MediaKind::UNKNOWN;
+  while (*mime && std::isspace(static_cast<unsigned char>(*mime))) ++mime;
+  if (!mime[0]) return MediaKind::UNKNOWN;
+  if (starts_with_ci(mime, "image/gif")) return MediaKind::GIF;
+  if (starts_with_ci(mime, "image/")) return MediaKind::STILL;
+  if (starts_with_ci(mime, "video/")) return MediaKind::VIDEO;
+  if (starts_with_ci(mime, "text/html") ||
+      starts_with_ci(mime, "application/x-directory") ||
+      starts_with_ci(mime, "model/") ||
+      starts_with_ci(mime, "application/pdf") ||
+      starts_with_ci(mime, "audio/") ||
+      starts_with_ci(mime, "image/svg+xml")) {
+    return MediaKind::INTERACTIVE;
+  }
+  return MediaKind::UNKNOWN;
+}
+
+inline MediaKind classify_media(const char *primary_mime, const char *secondary_mime) {
+  // Check SVG before generic image/ prefix since SVG is interactive/vector.
+  if (primary_mime && starts_with_ci(primary_mime, "image/svg")) {
+    return MediaKind::INTERACTIVE;
+  }
+  MediaKind primary = classify_single_mime(primary_mime);
+  if (primary != MediaKind::UNKNOWN) return primary;
+  if (secondary_mime && starts_with_ci(secondary_mime, "image/svg")) {
+    return MediaKind::INTERACTIVE;
+  }
+  return classify_single_mime(secondary_mime);
+}
+
+inline bool matches_filter(const Artwork &art, MediaFilter filter) {
+  switch (filter) {
+    case MediaFilter::ALL:
+      return true;
+    case MediaFilter::STILLS_AND_GIFS:
+      return art.media_kind == MediaKind::STILL ||
+             art.media_kind == MediaKind::GIF ||
+             art.media_kind == MediaKind::UNKNOWN;
+    case MediaFilter::STILLS_ONLY:
+      return art.media_kind == MediaKind::STILL;
+  }
+  return true;
+}
+
+inline bool parse_dimensions(const char *dim, uint16_t &w, uint16_t &h) {
+  w = 0;
+  h = 0;
+  if (!dim || !dim[0]) return false;
+  const char *p = dim;
+  while (*p && std::isspace(static_cast<unsigned char>(*p))) ++p;
+  if (!std::isdigit(static_cast<unsigned char>(*p))) return false;
+  unsigned long pw = 0;
+  while (std::isdigit(static_cast<unsigned char>(*p))) {
+    pw = pw * 10 + static_cast<unsigned long>(*p - '0');
+    if (pw > 65535UL) return false;
+    ++p;
+  }
+  while (*p && std::isspace(static_cast<unsigned char>(*p))) ++p;
+  if (*p == 'x' || *p == 'X') {
+    ++p;
+  } else if (static_cast<unsigned char>(p[0]) == 0xC3 &&
+             static_cast<unsigned char>(p[1]) == 0x97) {
+    p += 2;  // UTF-8 multiplication sign
+  } else {
+    return false;
+  }
+  while (*p && std::isspace(static_cast<unsigned char>(*p))) ++p;
+  if (!std::isdigit(static_cast<unsigned char>(*p))) return false;
+  unsigned long ph = 0;
+  while (std::isdigit(static_cast<unsigned char>(*p))) {
+    ph = ph * 10 + static_cast<unsigned long>(*p - '0');
+    if (ph > 65535UL) return false;
+    ++p;
+  }
+  while (*p && std::isspace(static_cast<unsigned char>(*p))) ++p;
+  if (*p != '\0' || pw == 0 || ph == 0) return false;
+  w = static_cast<uint16_t>(pw);
+  h = static_cast<uint16_t>(ph);
+  return true;
+}
+
+inline uint32_t parse_u32(const char *s) {
+  if (!s || !s[0]) return 0;
+  while (*s && std::isspace(static_cast<unsigned char>(*s))) ++s;
+  if (!std::isdigit(static_cast<unsigned char>(*s))) return 0;
+  char *end = nullptr;
+  unsigned long v = std::strtoul(s, &end, 10);
+  if (end == s) return 0;
+  return v > 0xFFFFFFFFUL ? 0xFFFFFFFFU : static_cast<uint32_t>(v);
+}
+
+// Select the smallest sufficient HTTP 200 (no-redirect) CDN rendition for the
+// target pixel dimensions and source TZIP-21 natural dimensions.
+// attempt == 0: preferred tier; attempt == 1: fallback tier; attempt >= 2: NONE.
+inline Rendition pick_rendition(const Artwork &art, int target_w, int target_h, uint8_t attempt = 0) {
+  if (attempt >= 2) return Rendition::NONE;
+  if (classify_address(art.contract) != AddressKind::CONTRACT || !is_safe_token_id(art.token_id)) {
+    return Rendition::NONE;
+  }
+  const int target_max = std::max(target_w, target_h);
+  const int src_max = std::max<int>(art.width, art.height);
+  const bool prefer_288 = (target_max > 0 && target_max <= 288) || (src_max > 0 && src_max <= 288);
+  const Rendition primary = prefer_288 ? Rendition::THUMB288 : Rendition::THUMB400;
+  if (attempt == 0) return primary;
+  return primary == Rendition::THUMB288 ? Rendition::THUMB400 : Rendition::THUMB288;
+}
+
+inline std::string build_media_url(const Artwork &art, Rendition r) {
+  if (r == Rendition::NONE) return {};
+  if (classify_address(art.contract) != AddressKind::CONTRACT || !is_safe_token_id(art.token_id)) {
+    return {};
+  }
+  const char *variant = r == Rendition::THUMB288 ? "thumb288" : "thumb400";
+  std::string url;
+  url.reserve(128);
+  url += "https://assets.objkt.media/file/assets-003/";
+  url += art.contract;
+  url += '/';
+  url += art.token_id;
+  url += '/';
+  url += variant;
+  return url;
+}
+
+inline SortMethod parse_sort(const char *s) {
+  if (!s) return SortMethod::NEWEST;
+  if (ascii_casecmp(s, "oldest") == 0) return SortMethod::OLDEST;
+  if (ascii_casecmp(s, "random") == 0) return SortMethod::RANDOM;
+  if (ascii_casecmp(s, "popular") == 0) return SortMethod::POPULAR;
+  if (ascii_casecmp(s, "title") == 0) return SortMethod::TITLE;
+  return SortMethod::NEWEST;
+}
+
+inline MediaFilter parse_media_filter(const char *s) {
+  if (!s) return MediaFilter::ALL;
+  if (ascii_casecmp(s, "stills_gifs") == 0) return MediaFilter::STILLS_AND_GIFS;
+  if (ascii_casecmp(s, "stills_only") == 0) return MediaFilter::STILLS_ONLY;
+  return MediaFilter::ALL;
+}
+
+inline SortParams tzkt_sort_params(SortMethod method) {
+  switch (method) {
+    case SortMethod::OLDEST:
+      return {"asc", "firstTime"};
+    case SortMethod::POPULAR:
+      return {"desc", "transfersCount"};
+    case SortMethod::NEWEST:
+    case SortMethod::RANDOM:
+    case SortMethod::TITLE:
+      return {"desc", "firstTime"};
+  }
+  return {"desc", "firstTime"};
+}
+
+inline uint32_t xorshift32(uint32_t &state) {
+  if (state == 0) state = 0x9E3779B9U;
+  uint32_t x = state;
+  x ^= x << 13;
+  x ^= x >> 17;
+  x ^= x << 5;
+  state = x;
+  return x;
+}
+
+inline bool artwork_tie_less(const Artwork &a, const Artwork &b) {
+  const int cc = std::strcmp(a.contract, b.contract);
+  if (cc != 0) return cc < 0;
+  return std::strcmp(a.token_id, b.token_id) < 0;
+}
+
+inline void sort_artworks(Artwork *items, size_t count, SortMethod method, uint32_t &rng_state) {
+  if (!items || count < 2) return;
+  if (method == SortMethod::RANDOM) {
+    // Canonical order first so shuffles are reproducible for a given seed.
+    std::sort(items, items + count, artwork_tie_less);
+    for (size_t i = count - 1; i > 0; --i) {
+      const size_t j = xorshift32(rng_state) % (i + 1);
+      if (i != j) std::swap(items[i], items[j]);
+    }
+    return;
+  }
+  std::sort(items, items + count, [method](const Artwork &a, const Artwork &b) {
+    switch (method) {
+      case SortMethod::NEWEST:
+        if (a.timestamp != b.timestamp) return a.timestamp > b.timestamp;
+        break;
+      case SortMethod::OLDEST:
+        if (a.timestamp != b.timestamp) return a.timestamp < b.timestamp;
+        break;
+      case SortMethod::POPULAR:
+        if (a.transfers != b.transfers) return a.transfers > b.transfers;
+        if (a.timestamp != b.timestamp) return a.timestamp > b.timestamp;
+        break;
+      case SortMethod::TITLE: {
+        const char *ta = a.title[0] ? a.title : a.token_id;
+        const char *tb = b.title[0] ? b.title : b.token_id;
+        const int cmp = ascii_casecmp(ta, tb);
+        if (cmp != 0) return cmp < 0;
+        break;
+      }
+      case SortMethod::RANDOM:
+        break;
+    }
+    return artwork_tie_less(a, b);
+  });
+}
+
+inline bool dedup_contains(const Artwork *items, size_t count, const char *contract, const char *token_id) {
+  if (!items || !contract || !token_id) return false;
+  for (size_t i = 0; i < count; ++i) {
+    if (std::strcmp(items[i].contract, contract) == 0 &&
+        std::strcmp(items[i].token_id, token_id) == 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+inline bool dedup_append(Artwork *items, size_t &count, size_t capacity, const Artwork &item) {
+  if (!items || count >= capacity) return false;
+  if (!item.contract[0] || !item.token_id[0]) return false;
+  if (dedup_contains(items, count, item.contract, item.token_id)) return false;
+  items[count++] = item;
+  return true;
+}
+
+inline std::string short_address(const char *addr) {
+  if (!addr || !addr[0]) return {};
+  const size_t len = std::strlen(addr);
+  if (len <= 11) return std::string(addr);
+  std::string out;
+  out.reserve(11);
+  out.append(addr, 4);
+  out += "...";
+  out.append(addr + len - 4, 4);
+  return out;
+}
+
+inline std::string format_file_size(uint32_t bytes) {
+  if (bytes == 0) return {};
+  char buf[24];
+  if (bytes < 1024U) {
+    std::snprintf(buf, sizeof(buf), "%u B", static_cast<unsigned>(bytes));
+  } else if (bytes < 1024U * 1024U) {
+    std::snprintf(buf, sizeof(buf), "%u KB", static_cast<unsigned>((bytes + 512U) / 1024U));
+  } else {
+    const float mb = static_cast<float>(bytes) / (1024.0f * 1024.0f);
+    std::snprintf(buf, sizeof(buf), "%.1f MB", static_cast<double>(mb));
+  }
+  return std::string(buf);
+}
+
+inline std::string format_dimensions(uint16_t w, uint16_t h) {
+  if (w == 0 || h == 0) return {};
+  char buf[24];
+  std::snprintf(buf, sizeof(buf), "%ux%u", static_cast<unsigned>(w), static_cast<unsigned>(h));
+  return std::string(buf);
+}
+
+inline const char *standard_label(const char *std) {
+  if (!std || !std[0]) return "";
+  if (ascii_casecmp(std, "fa2") == 0) return "FA2";
+  if (ascii_casecmp(std, "fa1.2") == 0 || ascii_casecmp(std, "fa12") == 0) return "FA1.2";
+  return "";
+}
+
+inline const char *media_badge_key(MediaKind kind) {
+  switch (kind) {
+    case MediaKind::STILL:
+      return "media_still";
+    case MediaKind::GIF:
+      return "media_gif";
+    case MediaKind::VIDEO:
+      return "media_video";
+    case MediaKind::INTERACTIVE:
+      return "media_interactive";
+    case MediaKind::UNKNOWN:
+      return "media_artwork";
+  }
+  return "media_artwork";
+}
+
+inline const char *artwork_display_artist(const Artwork &art) {
+  return art.creator;
+}
+
+inline std::string artwork_collection_text(const Artwork &art) {
+  if (art.contract_alias[0]) return std::string(art.contract_alias);
+  return short_address(art.contract);
+}
+
+}  // namespace esphome::tezzera

@@ -1,0 +1,247 @@
+#include <cassert>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <vector>
+
+#include "../components/tezzera/tezzera_model.h"
+
+using namespace esphome::tezzera;
+
+static Artwork make_art(const char *contract, const char *token_id, const char *title,
+                        const char *std_name, const char *mime0, const char *mime1,
+                        uint16_t w, uint16_t h, uint32_t size, uint32_t ts, uint32_t tx) {
+  Artwork a;
+  copy_utf8(a.contract, sizeof(a.contract), contract);
+  copy_utf8(a.token_id, sizeof(a.token_id), token_id);
+  copy_utf8(a.title, sizeof(a.title), title);
+  copy_utf8(a.standard, sizeof(a.standard), std_name);
+  copy_utf8(a.primary_mime, sizeof(a.primary_mime), mime0);
+  copy_utf8(a.secondary_mime, sizeof(a.secondary_mime), mime1);
+  a.width = w;
+  a.height = h;
+  a.file_size = size;
+  a.timestamp = ts;
+  a.transfers = tx;
+  a.media_kind = classify_media(mime0, mime1);
+  return a;
+}
+
+static void test_classify_address() {
+  assert(classify_address("tz1burnburnburnburnburnburnburjAYjjX") == AddressKind::WALLET);
+  assert(classify_address("tz1Wn4Wc6d6jieFpj2DJaNEC7HXcwKexW2By") == AddressKind::WALLET);
+  assert(classify_address("  tz2FktQq7TMVioRJHqDBAx1WmEnCpRcUnv7Y  ") == AddressKind::WALLET);
+  assert(classify_address("tz3WXYtyDUNL91qfiCJtVUX746QpNv5i5ve5") == AddressKind::WALLET);
+  assert(classify_address("tz4F2fxvNoX5D2q7X5o3x5h5x5x5x5x5x5x5") == AddressKind::WALLET);
+  assert(classify_address("KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton") == AddressKind::CONTRACT);
+  assert(classify_address("KT1XaCf6gkjFnKg3QmPfn6gep53moMvjkj1E") == AddressKind::CONTRACT);
+
+  // Invalid inputs: wrong prefix, wrong length, non-base58 chars (0, O, I, l), empty
+  assert(classify_address(nullptr) == AddressKind::INVALID);
+  assert(classify_address("") == AddressKind::INVALID);
+  assert(classify_address("tz1short") == AddressKind::INVALID);
+  assert(classify_address("tz5burnburnburnburnburnburnburjAYjjX") == AddressKind::INVALID);
+  assert(classify_address("KT2RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton") == AddressKind::INVALID);
+  assert(classify_address("0x1234567890abcdef1234567890abcdef12") == AddressKind::INVALID);
+  assert(classify_address("KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxto0") == AddressKind::INVALID);
+  assert(classify_address("KT1RJ6PbjHpwc3M5rw5s2NbmefwbuwbdxtoO") == AddressKind::INVALID);
+  assert(classify_address("KT1RJ6PbjHpwc3M5rw5s2NbmefwbuwbdxtoI") == AddressKind::INVALID);
+  assert(classify_address("KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxtol") == AddressKind::INVALID);
+  assert(classify_address("KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton1") == AddressKind::INVALID);
+}
+
+static void test_media_and_filters() {
+  assert(classify_media("image/jpeg", "") == MediaKind::STILL);
+  assert(classify_media("IMAGE/PNG", "") == MediaKind::STILL);
+  assert(classify_media("image/webp", "") == MediaKind::STILL);
+  assert(classify_media("image/gif", "") == MediaKind::GIF);
+  assert(classify_media("video/mp4", "image/jpeg") == MediaKind::VIDEO);
+  assert(classify_media("video/webm", "") == MediaKind::VIDEO);
+  assert(classify_media("application/x-directory", "image/png") == MediaKind::INTERACTIVE);
+  assert(classify_media("text/html", "image/png") == MediaKind::INTERACTIVE);
+  assert(classify_media("model/gltf-binary", "") == MediaKind::INTERACTIVE);
+  assert(classify_media("image/svg+xml", "") == MediaKind::INTERACTIVE);
+  assert(classify_media("", "image/gif") == MediaKind::GIF);
+  assert(classify_media("", "") == MediaKind::UNKNOWN);
+
+  const Artwork still = make_art("KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton", "1", "A", "fa2", "image/jpeg", "", 800, 800, 1000, 10, 1);
+  const Artwork gif = make_art("KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton", "2", "B", "fa2", "image/gif", "", 800, 800, 1000, 10, 1);
+  const Artwork video = make_art("KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton", "3", "C", "fa2", "video/mp4", "image/jpeg", 800, 800, 1000, 10, 1);
+  const Artwork html = make_art("KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton", "4", "D", "fa2", "application/x-directory", "image/png", 800, 800, 1000, 10, 1);
+  const Artwork unk = make_art("KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton", "5", "E", "fa2", "", "", 0, 0, 0, 10, 1);
+
+  assert(matches_filter(still, MediaFilter::ALL));
+  assert(matches_filter(gif, MediaFilter::ALL));
+  assert(matches_filter(video, MediaFilter::ALL));
+  assert(matches_filter(html, MediaFilter::ALL));
+  assert(matches_filter(unk, MediaFilter::ALL));
+
+  assert(matches_filter(still, MediaFilter::STILLS_AND_GIFS));
+  assert(matches_filter(gif, MediaFilter::STILLS_AND_GIFS));
+  assert(!matches_filter(video, MediaFilter::STILLS_AND_GIFS));
+  assert(!matches_filter(html, MediaFilter::STILLS_AND_GIFS));
+  assert(matches_filter(unk, MediaFilter::STILLS_AND_GIFS));
+
+  assert(matches_filter(still, MediaFilter::STILLS_ONLY));
+  assert(!matches_filter(gif, MediaFilter::STILLS_ONLY));
+  assert(!matches_filter(video, MediaFilter::STILLS_ONLY));
+  assert(!matches_filter(html, MediaFilter::STILLS_ONLY));
+  assert(!matches_filter(unk, MediaFilter::STILLS_ONLY));
+}
+
+static void test_dimensions_and_rendition() {
+  uint16_t w = 0, h = 0;
+  assert(parse_dimensions("1024x768", w, h) && w == 1024 && h == 768);
+  assert(parse_dimensions(" 233 X 350 ", w, h) && w == 233 && h == 350);
+  assert(parse_dimensions("640\xc3\x97" "480", w, h) && w == 640 && h == 480);
+  assert(!parse_dimensions("0x480", w, h));
+  assert(!parse_dimensions("480x0", w, h));
+  assert(!parse_dimensions("70000x100", w, h));
+  assert(!parse_dimensions("bad", w, h));
+  assert(!parse_dimensions("100x200px", w, h));
+  assert(!parse_dimensions("", w, h));
+
+  const Artwork hi = make_art("KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton", "887886", "Hi", "fa2", "image/jpeg", "", 768, 1152, 348194, 100, 1);
+  const Artwork lo = make_art("KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton", "887887", "Lo", "fa2", "image/gif", "", 200, 200, 12000, 100, 1);
+  const Artwork bad = make_art("not_a_contract", "1", "Bad", "fa2", "image/jpeg", "", 500, 500, 100, 1, 1);
+  const Artwork bad_id = make_art("KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton", "12abc", "Bad", "fa2", "image/jpeg", "", 500, 500, 100, 1, 1);
+
+  assert(pick_rendition(hi, 180, 180, 0) == Rendition::THUMB288);
+  assert(pick_rendition(hi, 180, 180, 1) == Rendition::THUMB400);
+  assert(pick_rendition(hi, 180, 180, 2) == Rendition::NONE);
+
+  assert(pick_rendition(hi, 600, 400, 0) == Rendition::THUMB400);
+  assert(pick_rendition(hi, 600, 400, 1) == Rendition::THUMB288);
+  assert(pick_rendition(hi, 600, 400, 2) == Rendition::NONE);
+
+  // Small natural source dimensions always prefer thumb288 even on big screens
+  assert(pick_rendition(lo, 1200, 800, 0) == Rendition::THUMB288);
+  assert(pick_rendition(lo, 1200, 800, 1) == Rendition::THUMB400);
+
+  assert(pick_rendition(bad, 400, 400, 0) == Rendition::NONE);
+  assert(pick_rendition(bad_id, 400, 400, 0) == Rendition::NONE);
+
+  assert(build_media_url(hi, Rendition::THUMB288) ==
+         "https://assets.objkt.media/file/assets-003/KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton/887886/thumb288");
+  assert(build_media_url(hi, Rendition::THUMB400) ==
+         "https://assets.objkt.media/file/assets-003/KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton/887886/thumb400");
+  assert(build_media_url(hi, Rendition::NONE).empty());
+}
+
+static void test_sort_and_dedup() {
+  Artwork buf[8];
+  size_t count = 0;
+
+  const Artwork a1 = make_art("KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton", "10", "Zebra", "fa2", "image/jpeg", "", 500, 500, 100, 100, 5);
+  const Artwork a2 = make_art("KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton", "20", "alpha", "fa2", "image/png", "", 500, 500, 100, 300, 2);
+  const Artwork a3 = make_art("KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton", "30", "Middle", "fa2", "image/gif", "", 500, 500, 100, 200, 50);
+  const Artwork a4 = make_art("KT1XaCf6gkjFnKg3QmPfn6gep53moMvjkj1E", "1", "Beta", "fa2", "image/webp", "", 500, 500, 100, 400, 20);
+
+  assert(dedup_append(buf, count, 8, a1));
+  assert(!dedup_append(buf, count, 8, a1));  // duplicate ignored
+  assert(dedup_append(buf, count, 8, a2));
+  assert(dedup_append(buf, count, 8, a3));
+  assert(dedup_append(buf, count, 8, a4));
+  assert(count == 4);
+
+  uint32_t rng = 12345u;
+  sort_artworks(buf, count, SortMethod::NEWEST, rng);
+  assert(std::strcmp(buf[0].token_id, "1") == 0);
+  assert(std::strcmp(buf[3].token_id, "10") == 0);
+
+  sort_artworks(buf, count, SortMethod::OLDEST, rng);
+  assert(std::strcmp(buf[0].token_id, "10") == 0);
+  assert(std::strcmp(buf[3].token_id, "1") == 0);
+
+  sort_artworks(buf, count, SortMethod::POPULAR, rng);
+  assert(std::strcmp(buf[0].token_id, "30") == 0);
+  assert(std::strcmp(buf[1].token_id, "1") == 0);
+  assert(std::strcmp(buf[3].token_id, "20") == 0);
+
+  sort_artworks(buf, count, SortMethod::TITLE, rng);
+  assert(std::strcmp(buf[0].title, "alpha") == 0);
+  assert(std::strcmp(buf[1].title, "Beta") == 0);
+  assert(std::strcmp(buf[2].title, "Middle") == 0);
+  assert(std::strcmp(buf[3].title, "Zebra") == 0);
+
+  // Deterministic Fisher-Yates shuffle for a given seed
+  Artwork copy1[4], copy2[4];
+  std::memcpy(copy1, buf, sizeof(copy1));
+  std::memcpy(copy2, buf, sizeof(copy2));
+  uint32_t s1 = 42u, s2 = 42u;
+  sort_artworks(copy1, 4, SortMethod::RANDOM, s1);
+  sort_artworks(copy2, 4, SortMethod::RANDOM, s2);
+  for (size_t i = 0; i < 4; ++i) {
+    assert(std::strcmp(copy1[i].token_id, copy2[i].token_id) == 0);
+  }
+  assert(s1 != 42u);
+
+  // Different seed produces a different permutation across a larger set
+  Artwork big1[16], big2[16];
+  for (size_t i = 0; i < 16; ++i) {
+    char id[8];
+    std::snprintf(id, sizeof(id), "%zu", i + 1);
+    big1[i] = make_art("KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton", id, id, "fa2", "image/jpeg", "", 500, 500, 100, static_cast<uint32_t>(i), static_cast<uint32_t>(i));
+    big2[i] = big1[i];
+  }
+  uint32_t r1 = 1u, r2 = 99999u;
+  sort_artworks(big1, 16, SortMethod::RANDOM, r1);
+  sort_artworks(big2, 16, SortMethod::RANDOM, r2);
+  bool differs = false;
+  for (size_t i = 0; i < 16; ++i) {
+    if (std::strcmp(big1[i].token_id, big2[i].token_id) != 0) differs = true;
+  }
+  assert(differs);
+
+  // TzKT sort params mapping
+  assert(std::strcmp(tzkt_sort_params(SortMethod::NEWEST).dir, "desc") == 0);
+  assert(std::strcmp(tzkt_sort_params(SortMethod::OLDEST).dir, "asc") == 0);
+  assert(std::strcmp(tzkt_sort_params(SortMethod::POPULAR).field, "transfersCount") == 0);
+}
+
+static void test_formatters_and_utf8() {
+  assert(short_address("tz1Wn4Wc6d6jieFpj2DJaNEC7HXcwKexW2By") == "tz1W...W2By");
+  assert(short_address("short") == "short");
+  assert(short_address("").empty());
+
+  assert(format_file_size(0).empty());
+  assert(format_file_size(512) == "512 B");
+  assert(format_file_size(348194) == "340 KB");
+  assert(format_file_size(2621440) == "2.5 MB");
+
+  assert(format_dimensions(1024, 768) == "1024x768");
+  assert(format_dimensions(0, 768).empty());
+
+  assert(std::strcmp(standard_label("fa2"), "FA2") == 0);
+  assert(std::strcmp(standard_label("FA1.2"), "FA1.2") == 0);
+  assert(std::strcmp(standard_label("unknown"), "") == 0);
+
+  assert(std::strcmp(media_badge_key(MediaKind::STILL), "media_still") == 0);
+  assert(std::strcmp(media_badge_key(MediaKind::GIF), "media_gif") == 0);
+  assert(std::strcmp(media_badge_key(MediaKind::VIDEO), "media_video") == 0);
+  assert(std::strcmp(media_badge_key(MediaKind::INTERACTIVE), "media_interactive") == 0);
+
+  assert(parse_u32("348194") == 348194U);
+  assert(parse_u32("  42 ") == 42U);
+  assert(parse_u32("abc") == 0U);
+  assert(parse_u32(nullptr) == 0U);
+
+  // UTF-8 safe copy never splits a multi-byte sequence
+  char small[6];
+  copy_utf8(small, sizeof(small), "abcd\xc3\xa9");  // "abcdé" -> truncated before 2-byte é
+  assert(std::strcmp(small, "abcd") == 0);
+
+  char trimmed[16];
+  copy_trimmed(trimmed, sizeof(trimmed), "  hello  \t\n");
+  assert(std::strcmp(trimmed, "hello") == 0);
+}
+
+int main() {
+  test_classify_address();
+  test_media_and_filters();
+  test_dimensions_and_rendition();
+  test_sort_and_dedup();
+  test_formatters_and_utf8();
+  std::puts("test_tezzera_model: ALL PASSED");
+  return 0;
+}

@@ -1,0 +1,192 @@
+# Preview data for tools/preview.py and tools/store_image.py.
+# Original generative-art sample images live in preview/, and JSON payloads mirror
+# real api.tzkt.io FA2/TZIP-21 select= responses (no secrets).
+
+tiles:
+  - tile: art
+    name: Tezos Gallery
+    options:
+      wallets: ["tz1burnburnburnburnburnburnburjAYjjX"]
+      sort: newest
+      interval: 60
+      media: all
+      fit: cover
+      caption: true
+    sizes: [full]
+
+  - tile: art
+    name: Wallet Feed
+    options:
+      wallets: ["tz1burnburnburnburnburnburnburjAYjjX"]
+      sort: newest
+      interval: 60
+      media: all
+      fit: cover
+      caption: true
+    sizes: [1x1, 2x1, 2x2, 3x2, 4x3]
+
+  - tile: art
+    name: Contract Drop
+    options:
+      contracts: ["KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton"]
+      sort: popular
+      interval: 90
+      media: all
+      fit: contain
+      caption: true
+    sizes: [2x2, 3x2]
+
+  - tile: art
+    name: Stills Only
+    options:
+      wallets: ["tz1burnburnburnburnburnburnburjAYjjX"]
+      sort: title
+      interval: 60
+      media: stills_only
+      fit: contain
+      caption: true
+    sizes: [2x2]
+
+  - tile: art
+    name: Setup Required
+    options:
+      wallets: []
+      contracts: []
+    sizes: [2x1, 2x2]
+
+cards:
+  - { card: artwork }
+
+savers:
+  - saver: gallery
+    name: Tezos Gallery
+    options:
+      wallets: ["tz1burnburnburnburnburnburnburjAYjjX"]
+      sort: random
+      interval: 90
+      media: all
+      fit: contain
+      caption: true
+      clock: true
+
+pictures:
+  "https://assets.objkt.media/file/assets-003/KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton/901001/thumb400": preview/solar_meridian.jpg
+  "https://assets.objkt.media/file/assets-003/KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton/901001/thumb288": preview/solar_meridian.jpg
+  "https://assets.objkt.media/file/assets-003/KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton/901002/thumb400": preview/cobalt_lattice.jpg
+  "https://assets.objkt.media/file/assets-003/KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton/901002/thumb288": preview/cobalt_lattice.jpg
+  "https://assets.objkt.media/file/assets-003/KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton/901003/thumb400": preview/signal_horizon.jpg
+  "https://assets.objkt.media/file/assets-003/KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton/901003/thumb288": preview/signal_horizon.jpg
+  "https://assets.objkt.media/file/assets-003/KT1XaCf6gkjFnKg3QmPfn6gep53moMvjkj1E/402011/thumb400": preview/prism_monolith.jpg
+  "https://assets.objkt.media/file/assets-003/KT1XaCf6gkjFnKg3QmPfn6gep53moMvjkj1E/402011/thumb288": preview/prism_monolith.jpg
+  "https://assets.objkt.media/file/assets-003/KT1XaCf6gkjFnKg3QmPfn6gep53moMvjkj1E/402012/thumb400": preview/drift_study.jpg
+  "https://assets.objkt.media/file/assets-003/KT1XaCf6gkjFnKg3QmPfn6gep53moMvjkj1E/402012/thumb288": preview/drift_study.jpg
+  "https://assets.objkt.media/file/assets-003/KT1KSzDVd9qEGxY1puyMbsmz2uJCkQnFi8gk/55/thumb400": preview/amber_echo.jpg
+  "https://assets.objkt.media/file/assets-003/KT1KSzDVd9qEGxY1puyMbsmz2uJCkQnFi8gk/55/thumb288": preview/amber_echo.jpg
+
+answers:
+  wallet_feed:
+    - ct: { address: "KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton", alias: "hic et nunc NFTs" }
+      id: "901001"
+      std: "fa2"
+      n: "Solar Meridian"
+      cr: ["tz1Wn4Wc6d6jieFpj2DJaNEC7HXcwKexW2By"]
+      f:
+        - { uri: "ipfs://bafybeisolarmeridian", mimeType: "image/jpeg", dimensions: { unit: "px", value: "1600x1200" }, fileSize: "348194" }
+      t: "{now-2h}"
+      tx: 142
+    - ct: { address: "KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton", alias: "hic et nunc NFTs" }
+      id: "901002"
+      std: "fa2"
+      n: "Cobalt Lattice"
+      cr: ["tz2FktQq7TMVioRJHqDBAx1WmEnCpRcUnv7Y"]
+      f:
+        - { uri: "ipfs://bafybeicobaltlattice", mimeType: "image/png", dimensions: { unit: "px", value: "1024x1024" }, fileSize: "624120" }
+      t: "{now-1d}"
+      tx: 89
+    - ct: { address: "KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton", alias: "hic et nunc NFTs" }
+      id: "901003"
+      std: "fa2"
+      n: "Signal Horizon"
+      cr: ["tz1M2H3bhYeNVkWmpsFUCDEHbr6jqMyPKHpa"]
+      f:
+        - { uri: "ipfs://bafybeisignalhorizon", mimeType: "image/gif", dimensions: { unit: "px", value: "800x525" }, fileSize: "1337433" }
+      t: "{now-2d}"
+      tx: 312
+    - ct: { address: "KT1XaCf6gkjFnKg3QmPfn6gep53moMvjkj1E", alias: "Studio Editions" }
+      id: "402011"
+      std: "fa2"
+      n: "Prism Monolith"
+      cr: ["tz1TKYzCdNUf8msgg1VzgDZq3q9GTYgo5TWi"]
+      f:
+        - { uri: "ipfs://bafybeiprismmonolith", mimeType: "video/mp4", dimensions: { unit: "px", value: "1080x1440" }, fileSize: "4823400" }
+        - { uri: "ipfs://bafybeiprismthumb", mimeType: "image/jpeg", dimensions: { unit: "px", value: "420x560" }, fileSize: "52100" }
+      t: "{now-3d}"
+      tx: 64
+    - ct: { address: "KT1XaCf6gkjFnKg3QmPfn6gep53moMvjkj1E", alias: "Studio Editions" }
+      id: "402012"
+      std: "fa2"
+      n: "Drift Study"
+      cr: ["tz1bMujByWWWTWPVwss5f9bjJ9i75oXS9a6Q"]
+      f:
+        - { uri: "ipfs://bafybeidriftstudy", mimeType: "application/x-directory", dimensions: { unit: "px", value: "1024x1024" }, fileSize: "215040" }
+        - { uri: "ipfs://bafybeidriftthumb", mimeType: "image/png", dimensions: { unit: "px", value: "480x480" }, fileSize: "96200" }
+      t: "{now-4d}"
+      tx: 51
+    - ct: { address: "KT1KSzDVd9qEGxY1puyMbsmz2uJCkQnFi8gk", alias: "Horizon Prints" }
+      id: "55"
+      std: "fa1.2"
+      n: "Amber Echo"
+      cr: ["tz1hkNPg5jQ66pJpZH2boiF5AnbAcd1dt5KS"]
+      f:
+        - { uri: "ipfs://bafybeiamberecho", mimeType: "image/webp", dimensions: { unit: "px", value: "1280x960" }, fileSize: "194500" }
+      t: "{now-5d}"
+      tx: 27
+
+  contract_tokens:
+    - ct: { address: "KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton", alias: "hic et nunc NFTs" }
+      id: "901003"
+      std: "fa2"
+      n: "Signal Horizon"
+      cr: ["tz1M2H3bhYeNVkWmpsFUCDEHbr6jqMyPKHpa"]
+      f:
+        - { uri: "ipfs://bafybeisignalhorizon", mimeType: "image/gif", dimensions: { unit: "px", value: "800x525" }, fileSize: "1337433" }
+      t: "{now-2d}"
+      tx: 312
+    - ct: { address: "KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton", alias: "hic et nunc NFTs" }
+      id: "901001"
+      std: "fa2"
+      n: "Solar Meridian"
+      cr: ["tz1Wn4Wc6d6jieFpj2DJaNEC7HXcwKexW2By"]
+      f:
+        - { uri: "ipfs://bafybeisolarmeridian", mimeType: "image/jpeg", dimensions: { unit: "px", value: "1600x1200" }, fileSize: "348194" }
+      t: "{now-2h}"
+      tx: 142
+    - ct: { address: "KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton", alias: "hic et nunc NFTs" }
+      id: "901002"
+      std: "fa2"
+      n: "Cobalt Lattice"
+      cr: ["tz2FktQq7TMVioRJHqDBAx1WmEnCpRcUnv7Y"]
+      f:
+        - { uri: "ipfs://bafybeicobaltlattice", mimeType: "image/png", dimensions: { unit: "px", value: "1024x1024" }, fileSize: "624120" }
+      t: "{now-1d}"
+      tx: 89
+
+  wallet_tokens:
+    - ct: { address: "KT1KSzDVd9qEGxY1puyMbsmz2uJCkQnFi8gk", alias: "Horizon Prints" }
+      id: "55"
+      std: "fa1.2"
+      n: "Amber Echo"
+      cr: ["tz1hkNPg5jQ66pJpZH2boiF5AnbAcd1dt5KS"]
+      f:
+        - { uri: "ipfs://bafybeiamberecho", mimeType: "image/webp", dimensions: { unit: "px", value: "1280x960" }, fileSize: "194500" }
+      t: "{now-5d}"
+      tx: 27
+    - ct: { address: "KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton", alias: "hic et nunc NFTs" }
+      id: "901001"
+      std: "fa2"
+      n: "Solar Meridian"
+      cr: ["tz1Wn4Wc6d6jieFpj2DJaNEC7HXcwKexW2By"]
+      f:
+        - { uri: "ipfs://bafybeisolarmeridian", mimeType: "image/jpeg", dimensions: { unit: "px", value: "1600x1200" }, fileSize: "348194" }
+      t: "{now-2h}"
+      tx: 142
