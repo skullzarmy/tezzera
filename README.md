@@ -1,5 +1,8 @@
 # Tezzera
 
+[![Website](https://img.shields.io/badge/Website-skullzarmy.github.io%2Ftezzera-0d5bd9)](https://skullzarmy.github.io/tezzera/)
+[![Add the Tessera repository to your Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FMaxGramser%2Fhomeassistant_espscreen)
+
 Display Tezos FA2 and FA1.2 artwork from your wallets or favorite contracts on any Tessera screen, with smart sorting, random shuffle, a full-view detail card, and a standby gallery screensaver.
 
 ## What it shows
@@ -11,13 +14,19 @@ Display Tezos FA2 and FA1.2 artwork from your wallets or favorite contracts on a
 
 ## Set up
 
-1. Open the Tessera app in Home Assistant and go to **Plugins**.
-2. Choose **Add with a link** and enter `https://github.com/skullzarmy/tezzera`.
-3. Add **Tezzera** to your screen and build the firmware.
-4. Open **Layout**, add the **Tezos Art** tile, and pick any size from `1x1` to **Full page**.
-5. In the tile inspector, add one or more Tezos **Wallet addresses** (`tz1`/`tz2`/`tz3`/`tz4`) and/or **Contract addresses** (`KT1`).
-6. Choose your **Sort order** (`Newest`, `Oldest`, `Random`, `Popular`, or `Title`), **Rotation interval** (`0` to pause for manual browsing), and **Media filter**.
-7. Optional: open your screen's **Settings > Screensaver**, add **Tezos Gallery** from plugins, and configure its sources and standby clock.
+1. Install **Tessera** in Home Assistant if you haven't already:
+   [![Open your Home Assistant instance and show the add add-on repository dialog for Tessera.](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FMaxGramser%2Fhomeassistant_espscreen)
+   [![Open your Home Assistant instance and show the Add-on Store.](https://my.home-assistant.io/badges/supervisor.svg)](https://my.home-assistant.io/redirect/supervisor/)
+2. Open the Tessera app in Home Assistant and go to **Plugins**.
+3. Choose **Add with a link** and enter `https://github.com/skullzarmy/tezzera`.
+4. Add **Tezzera** to your screen and build the firmware.
+5. Open **Layout**, add the **Tezos Art** tile, and pick any size from `1x1` to **Full page**.
+6. In the tile inspector, add one or more Tezos **Wallet addresses** (`tz1`/`tz2`/`tz3`/`tz4`) and/or **Contract addresses** (`KT1`).
+7. Choose your **Sort order** (`Newest`, `Oldest`, `Random`, `Popular`, or `Title`), **Rotation interval** (`0` to pause for manual browsing), and **Media filter**.
+8. Optional: open your screen's **Settings > Screensaver**, add **Tezos Gallery** from plugins, and configure its sources and standby clock.
+9. Optional: open the ESPHome integration in Home Assistant to automate **Pause rotation** and **Next artwork**:
+   [![Open your Home Assistant instance and show the ESPHome integration.](https://my.home-assistant.io/badges/integration.svg)](https://my.home-assistant.io/redirect/integration/?domain=esphome)
+   [![Open your Home Assistant instance and show Automations.](https://my.home-assistant.io/badges/automations.svg)](https://my.home-assistant.io/redirect/automations/)
 
 ## Media support and TZIP-21 resolution
 
