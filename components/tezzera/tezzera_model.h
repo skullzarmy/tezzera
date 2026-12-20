@@ -455,4 +455,109 @@ inline std::string artwork_collection_text(const Artwork &art) {
   return short_address(art.contract);
 }
 
+// Fixed-size wallet identity cache record (modeled on hack.tez resolution order:
+// TED reverse record / hack.tez primary domain -> TzKT ecosystem alias -> truncated address).
+struct WalletProfile {
+  char address[40] = {};
+  char primary_domain[48] = {};
+  char hack_domain[48] = {};
+  char tzkt_alias[48] = {};
+  bool domain_pending = false;
+  bool domain_done = false;
+  bool alias_pending = false;
+  bool alias_done = false;
+  uint32_t updated_ms = 0;
+};
+
+// Trim whitespace, strip ASCII control characters, copy UTF-8 safely, and reject
+// empty/null/undefined values, the wallet address itself, or any raw Tezos address.
+inline bool normalize_profile_name(char *dst, size_t dst_size, const char *raw,
+                                   const char *wallet_address) {
+  if (!dst || dst_size == 0) return false;
+  dst[0] = '\0';
+  if (!raw || !raw[0]) return false;
+
+  // Build cleaned text into dst while stripping ASCII control chars (< 0x20 or 0x7F).
+  size_t out = 0;
+  const unsigned char *p = reinterpret_cast<const unsigned char *>(raw);
+  while (*p && out < dst_size - 1) {
+    const unsigned char c = *p++;
+    if (c < 0x20u || c == 0x7Fu) continue;
+    if (out == 0 && std::isspace(c)) continue;
+    dst[out++] = static_cast<char>(c);
+  }
+  while (out > 0 && std::isspace(static_cast<unsigned char>(dst[out - 1]))) {
+    --out;
+  }
+  // If we stopped mid-input, ensure we did not split a multi-byte UTF-8 sequence.
+  if (*p != '\0') {
+    while (out > 0 && (static_cast<unsigned char>(dst[out - 1]) & 0xC0u) == 0x80u) {
+      --out;
+    }
+    if (out > 0 && (static_cast<unsigned char>(dst[out - 1]) & 0xC0u) == 0xC0u) {
+      --out;
+    }
+    while (out > 0 && std::isspace(static_cast<unsigned char>(dst[out - 1]))) {
+      --out;
+    }
+  }
+  dst[out] = '\0';
+
+  if (out == 0) return false;
+  if (ascii_casecmp(dst, "null") == 0 || ascii_casecmp(dst, "undefined") == 0) {
+    dst[0] = '\0';
+    return false;
+  }
+  if (wallet_address && wallet_address[0] && ascii_casecmp(dst, wallet_address) == 0) {
+    dst[0] = '\0';
+    return false;
+  }
+  if (classify_address(dst) != AddressKind::INVALID) {
+    dst[0] = '\0';
+    return false;
+  }
+  return true;
+}
+
+inline std::string resolve_profile_display_name(const WalletProfile &profile) {
+  char buf[48] = {};
+  if (normalize_profile_name(buf, sizeof(buf), profile.primary_domain, profile.address)) {
+    return std::string(buf);
+  }
+  if (normalize_profile_name(buf, sizeof(buf), profile.hack_domain, profile.address)) {
+    return std::string(buf);
+  }
+  if (normalize_profile_name(buf, sizeof(buf), profile.tzkt_alias, profile.address)) {
+    return std::string(buf);
+  }
+  return {};
+}
+
+inline std::string format_artist_name(const Artwork &art, const WalletProfile *profile,
+                                      const char *unknown_label) {
+  if (!art.creator[0]) {
+    return unknown_label ? std::string(unknown_label) : std::string();
+  }
+  if (classify_address(art.creator) != AddressKind::WALLET) {
+    char clean[48] = {};
+    copy_trimmed(clean, sizeof(clean), art.creator);
+    return clean[0] ? std::string(clean)
+                    : (unknown_label ? std::string(unknown_label) : std::string());
+  }
+  if (profile != nullptr && std::strcmp(profile->address, art.creator) == 0) {
+    std::string best = resolve_profile_display_name(*profile);
+    if (!best.empty()) return best;
+  }
+  return short_address(art.creator);
+}
+
+inline bool profile_needs_alias_fallback(const WalletProfile &profile) {
+  return profile.domain_done && !profile.alias_done && !profile.alias_pending &&
+         resolve_profile_display_name(profile).empty();
+}
+
+inline bool profile_is_stale(const WalletProfile &profile, uint32_t now_ms, uint32_t ttl_ms) {
+  return profile.updated_ms != 0 && static_cast<uint32_t>(now_ms - profile.updated_ms) >= ttl_ms;
+}
+
 }  // namespace esphome::tezzera

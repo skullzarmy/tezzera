@@ -44,17 +44,49 @@ jobs:
           cp preview/*.jpg _site/preview/
           touch _site/.nojekyll
           test -f _site/index.html
+          test -f _site/guide/index.html
           test -f _site/styles.css
           test -f _site/app.js
+          test -f _site/logo.svg
           test -f _site/store.png
+          test -f _site/sitemap.xml
+          test -f _site/robots.txt
           python3 - <<'EOF'
+          import json
           import re
           from pathlib import Path
-          html = Path('_site/index.html').read_text(encoding='utf-8')
-          refs = re.findall(r'(?:src|href)="(\./[^"]+)"', html)
-          assert refs, 'No local asset references found'
-          for ref in refs:
-              target = Path('_site') / ref[2:]
-              assert target.is_file(), f'Missing asset: {ref}'
-          print(f'Verified {len(refs)} local site asset references.')
+
+          root = Path('_site').resolve()
+          html_files = sorted(root.rglob('*.html'))
+          assert html_files, 'No HTML files found in _site'
+
+          total_refs = 0
+          total_ld = 0
+          forbidden_params = ('spm=', 'algo_pvid=', 'pdp_ext_f=')
+
+          for html_file in html_files:
+              text = html_file.read_text(encoding='utf-8')
+              for bad in forbidden_params:
+                  assert bad not in text, f'Tracking parameter {bad!r} found in {html_file}'
+
+              refs = re.findall(r'(?:src|href)="(\.{1,2}/[^"]*)"', text)
+              for ref in refs:
+                  clean = ref.split('#', 1)[0].split('?', 1)[0]
+                  if not clean:
+                      continue
+                  target = (html_file.parent / clean).resolve()
+                  assert target == root or root in target.parents, f'Path escapes _site: {ref} in {html_file}'
+                  if target.is_dir():
+                      assert (target / 'index.html').is_file(), f'Missing directory index: {ref} in {html_file}'
+                  else:
+                      assert target.is_file(), f'Missing asset: {ref} in {html_file}'
+                  total_refs += 1
+
+              ld_blocks = re.findall(r'<script[^>]+type="application/ld\+json"[^>]*>(.*?)</script>', text, re.S)
+              for block in ld_blocks:
+                  parsed = json.loads(block)
+                  assert isinstance(parsed, dict) and '@type' in parsed, f'Invalid JSON-LD in {html_file}'
+                  total_ld += 1
+
+          print(f'Verified {len(html_files)} HTML pages, {total_refs} relative references, and {total_ld} JSON-LD blocks.')
           EOF

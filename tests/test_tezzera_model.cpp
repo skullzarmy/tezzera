@@ -236,12 +236,92 @@ static void test_formatters_and_utf8() {
   assert(std::strcmp(trimmed, "hello") == 0);
 }
 
+static void test_wallet_profile_normalization() {
+  const char *wallet = "tz1Wn4Wc6d6jieFpj2DJaNEC7HXcwKexW2By";
+  char out[48];
+
+  // Control characters stripped and whitespace trimmed
+  assert(normalize_profile_name(out, sizeof(out), "  \x01meridian.tez\n\t ", wallet));
+  assert(std::strcmp(out, "meridian.tez") == 0);
+
+  // Reject empty, null, undefined, self-address, or any raw Tezos address
+  assert(!normalize_profile_name(out, sizeof(out), "", wallet));
+  assert(!normalize_profile_name(out, sizeof(out), nullptr, wallet));
+  assert(!normalize_profile_name(out, sizeof(out), "   \x07  ", wallet));
+  assert(!normalize_profile_name(out, sizeof(out), "null", wallet));
+  assert(!normalize_profile_name(out, sizeof(out), "Undefined", wallet));
+  assert(!normalize_profile_name(out, sizeof(out), wallet, wallet));
+  assert(!normalize_profile_name(out, sizeof(out), "tz1Qi77tcJn9foeHHP1QHj6UX1m1vLVLMbuY", wallet));
+  assert(!normalize_profile_name(out, sizeof(out), "KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton", wallet));
+
+  // UTF-8 safe truncation does not split a multi-byte character
+  char tiny[6];
+  assert(normalize_profile_name(tiny, sizeof(tiny), "abcd\xc3\xa9", wallet));
+  assert(std::strcmp(tiny, "abcd") == 0);
+
+  // Priority chain: primary_domain (.tez / TED reverse) > hack_domain (.hack.tez) > tzkt_alias > empty
+  WalletProfile p;
+  copy_utf8(p.address, sizeof(p.address), wallet);
+  assert(resolve_profile_display_name(p).empty());
+
+  copy_utf8(p.tzkt_alias, sizeof(p.tzkt_alias), "Studio Alias");
+  assert(resolve_profile_display_name(p) == "Studio Alias");
+
+  copy_utf8(p.hack_domain, sizeof(p.hack_domain), "meridian.hack.tez");
+  assert(resolve_profile_display_name(p) == "meridian.hack.tez");
+
+  copy_utf8(p.primary_domain, sizeof(p.primary_domain), "meridian.tez");
+  assert(resolve_profile_display_name(p) == "meridian.tez");
+
+  // format_artist_name handles empty, already-named creator, matched profile, mismatched profile, and fallback
+  Artwork art = make_art("KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton", "1", "Work", "fa2", "image/jpeg", "", 500, 500, 100, 1, 1);
+  assert(format_artist_name(art, nullptr, "Unknown artist") == "Unknown artist");
+
+  copy_utf8(art.creator, sizeof(art.creator), "  Ada Lovelace  ");
+  assert(format_artist_name(art, &p, "Unknown artist") == "Ada Lovelace");
+
+  copy_utf8(art.creator, sizeof(art.creator), wallet);
+  assert(format_artist_name(art, nullptr, "Unknown artist") == "tz1W...W2By");
+  assert(format_artist_name(art, &p, "Unknown artist") == "meridian.tez");
+
+  WalletProfile other;
+  copy_utf8(other.address, sizeof(other.address), "tz2FktQq7TMVioRJHqDBAx1WmEnCpRcUnv7Y");
+  copy_utf8(other.primary_domain, sizeof(other.primary_domain), "wrong.tez");
+  assert(format_artist_name(art, &other, "Unknown artist") == "tz1W...W2By");
+
+  // Stage-2 alias fallback trigger
+  WalletProfile wf;
+  copy_utf8(wf.address, sizeof(wf.address), wallet);
+  assert(!profile_needs_alias_fallback(wf));
+  wf.domain_done = true;
+  assert(profile_needs_alias_fallback(wf));
+  wf.alias_pending = true;
+  assert(!profile_needs_alias_fallback(wf));
+  wf.alias_pending = false;
+  copy_utf8(wf.hack_domain, sizeof(wf.hack_domain), "fallback.hack.tez");
+  assert(!profile_needs_alias_fallback(wf));
+  wf.hack_domain[0] = '\0';
+  wf.alias_done = true;
+  assert(!profile_needs_alias_fallback(wf));
+
+  // Staleness check including uint32_t millis() wraparound
+  WalletProfile sp;
+  assert(!profile_is_stale(sp, 5000U, 1000U));
+  sp.updated_ms = 1000U;
+  assert(!profile_is_stale(sp, 1999U, 1000U));
+  assert(profile_is_stale(sp, 2000U, 1000U));
+  sp.updated_ms = 0xFFFFFF00U;
+  assert(!profile_is_stale(sp, 0x000000FFU, 0x200U));
+  assert(profile_is_stale(sp, 0x00000100U, 0x200U));
+}
+
 int main() {
   test_classify_address();
   test_media_and_filters();
   test_dimensions_and_rendition();
   test_sort_and_dedup();
   test_formatters_and_utf8();
+  test_wallet_profile_normalization();
   std::puts("test_tezzera_model: ALL PASSED");
   return 0;
 }

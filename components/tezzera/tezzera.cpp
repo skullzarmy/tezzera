@@ -20,6 +20,9 @@ static constexpr uint32_t kIconShuffle = 0xF049F;
 static constexpr uint32_t kIconAlert = 0xF05D6;
 static constexpr uint32_t kIconSkipNext = 0xF04AD;
 static constexpr uint32_t kRefreshMs = 10U * 60U * 1000U;
+static constexpr uint32_t kProfileTtlMs = 60U * 60U * 1000U;
+static constexpr size_t kMaxProfileCache = 32;
+static constexpr size_t kMaxInFlightProfiles = 4;
 static constexpr size_t kMaxDeckItems = 48;
 
 struct SourceAddr {
@@ -72,14 +75,11 @@ static void parse_artwork_array(JsonArrayConst arr, tessera::List<Artwork> &dst)
   }
 }
 
-static std::string artist_or_short(const Artwork &art, const tessera::Plugin *plugin) {
-  const char *creator = artwork_display_artist(art);
-  if (!creator || !creator[0]) return plugin->text("unknown_artist");
-  if (classify_address(creator) == AddressKind::WALLET) return short_address(creator);
-  return std::string(creator);
+static std::string artist_or_short(const Artwork &art, const TezzeraPlugin *plugin) {
+  return plugin->resolve_artist_name(art);
 }
 
-static std::string subtitle_text(const Artwork &art, const tessera::Plugin *plugin) {
+static std::string subtitle_text(const Artwork &art, const TezzeraPlugin *plugin) {
   std::string out = artist_or_short(art, plugin);
   const char *badge = plugin->text(media_badge_key(art.media_kind));
   if (badge && badge[0] && art.media_kind != MediaKind::STILL) {
@@ -161,6 +161,20 @@ static uint32_t send_wallet_fetch(const tessera::Plugin *plugin, const char *wal
   return tessera::send(plugin, req.as<JsonObjectConst>());
 }
 
+static uint32_t send_domain_resolve(const tessera::Plugin *plugin, const char *address) {
+  JsonDocument req;
+  req["ask"] = "fetch:resolve_domain";
+  req["data"]["address"] = address;
+  return tessera::send(plugin, req.as<JsonObjectConst>());
+}
+
+static uint32_t send_alias_resolve(const tessera::Plugin *plugin, const char *address) {
+  JsonDocument req;
+  req["ask"] = "fetch:account_alias";
+  req["data"]["address"] = address;
+  return tessera::send(plugin, req.as<JsonObjectConst>());
+}
+
 static std::string status_line(const tessera::Plugin *plugin, const char *key,
                                bool has_valid_sources, bool saw_invalid,
                                const tessera::Text &wait, bool has_any_data,
@@ -192,6 +206,7 @@ class TezzeraArtTile : public tessera::Tile {
 
   ~TezzeraArtTile() override {
     plugin_->detach_deck_source(this);
+    plugin_->unsubscribe_profiles(this);
     plugin_->unsubscribe(this);
   }
 
@@ -217,6 +232,7 @@ class TezzeraArtTile : public tessera::Tile {
     slide_ = std::string(c.options["transition"] | "slide") != "none";
 
     plugin_->subscribe(this, &TezzeraArtTile::route_message);
+    plugin_->subscribe_profiles(this, &TezzeraArtTile::route_profile);
 
     // Compact layout thresholds prevent clipping/overlaps on tiny CYD 1x1 cells.
     const int title_h = ui::line_height(Font::BODY);
@@ -402,6 +418,17 @@ class TezzeraArtTile : public tessera::Tile {
  private:
   static void route_message(void *owner, JsonObjectConst msg) {
     static_cast<TezzeraArtTile *>(owner)->handle_message(msg);
+  }
+
+  static void route_profile(void *owner, const char *address) {
+    static_cast<TezzeraArtTile *>(owner)->on_profile_resolved(address);
+  }
+
+  void on_profile_resolved(const char *address) {
+    if (!address || !meta_ || deck_.empty()) return;
+    if (std::strcmp(deck_[index_].creator, address) == 0) {
+      ui::set_text(meta_, subtitle_text(deck_[index_], plugin_));
+    }
   }
 
   static void sync_from_card(void *source, int index, uint32_t rng_state,
@@ -596,6 +623,7 @@ class TezzeraArtTile : public tessera::Tile {
     }
 
     const Artwork &art = deck_[index_];
+    plugin_->ensure_profile(art.creator);
     const std::string title = art.title[0] ? std::string(art.title) : plugin_->text("untitled");
     const std::string sub = subtitle_text(art, plugin_);
 
@@ -688,10 +716,13 @@ class ArtworkDetailCard : public tessera::Card {
  public:
   explicit ArtworkDetailCard(TezzeraPlugin *plugin) : plugin_(plugin) {}
 
+  ~ArtworkDetailCard() override { plugin_->unsubscribe_profiles(this); }
+
   void open(const tessera::CardContext &c) override {
     width_ = c.width;
     height_ = c.height;
     has_pictures_ = ui::pictures();
+    plugin_->subscribe_profiles(this, &ArtworkDetailCard::route_profile);
 
     const int pad = ui::px(10);
     const bool landscape = has_pictures_ && width_ >= height_ * 5 / 4;
@@ -813,6 +844,21 @@ class ArtworkDetailCard : public tessera::Card {
   }
 
  private:
+  static void route_profile(void *owner, const char *address) {
+    static_cast<ArtworkDetailCard *>(owner)->on_profile_resolved(address);
+  }
+
+  void on_profile_resolved(const char *address) {
+    if (!address || !artist_) return;
+    const auto &d = plugin_->deck();
+    if (!d.valid || d.items.empty()) return;
+    const int idx = std::max(0, std::min(d.index, static_cast<int>(d.items.size()) - 1));
+    if (std::strcmp(d.items[idx].creator, address) == 0) {
+      ui::set_text(artist_, std::string(plugin_->text("by_prefix")) +
+                                artist_or_short(d.items[idx], plugin_));
+    }
+  }
+
   void make_button(lv_obj_t *parent, int i, int x, int y, int w, int h, uint32_t icon_cp) {
     bx_[i] = x;
     by_[i] = y;
@@ -844,6 +890,7 @@ class ArtworkDetailCard : public tessera::Card {
     const int idx = std::max(0, std::min(d.index, static_cast<int>(d.items.size()) - 1));
     d.index = idx;
     const Artwork &art = d.items[idx];
+    plugin_->ensure_profile(art.creator);
 
     if (has_pictures_ && place_) {
       const Rendition r = pick_rendition(art, pic_w_, pic_h_, rendition_attempt_);
@@ -924,7 +971,10 @@ class TezzeraGallerySaver : public tessera::Saver {
  public:
   explicit TezzeraGallerySaver(TezzeraPlugin *plugin) : plugin_(plugin) {}
 
-  ~TezzeraGallerySaver() override { plugin_->unsubscribe(this); }
+  ~TezzeraGallerySaver() override {
+    plugin_->unsubscribe_profiles(this);
+    plugin_->unsubscribe(this);
+  }
 
   void show(const tessera::SaverContext &c) override {
     width_ = c.width;
@@ -946,6 +996,7 @@ class TezzeraGallerySaver : public tessera::Saver {
     show_clock_ = c.options["clock"] | true;
 
     plugin_->subscribe(this, &TezzeraGallerySaver::route_message);
+    plugin_->subscribe_profiles(this, &TezzeraGallerySaver::route_profile);
 
     const int pad = ui::px(12);
     const int btn_size = std::max(ui::mm(10), ui::px(44));
@@ -1088,6 +1139,17 @@ class TezzeraGallerySaver : public tessera::Saver {
  private:
   static void route_message(void *owner, JsonObjectConst msg) {
     static_cast<TezzeraGallerySaver *>(owner)->handle_message(msg);
+  }
+
+  static void route_profile(void *owner, const char *address) {
+    static_cast<TezzeraGallerySaver *>(owner)->on_profile_resolved(address);
+  }
+
+  void on_profile_resolved(const char *address) {
+    if (!address || !meta_ || deck_.empty()) return;
+    if (std::strcmp(deck_[index_].creator, address) == 0) {
+      ui::set_text(meta_, subtitle_text(deck_[index_], plugin_));
+    }
   }
 
   void make_key(lv_obj_t *parent, int i, int x, int y, int size, uint32_t icon_cp) {
@@ -1236,6 +1298,7 @@ class TezzeraGallerySaver : public tessera::Saver {
     }
 
     const Artwork &art = deck_[index_];
+    plugin_->ensure_profile(art.creator);
     if (has_pictures_ && place_) {
       const Rendition r = pick_rendition(art, width_, height_, rendition_attempt_);
       ui::set_picture(place_, build_media_url(art, r),
@@ -1394,9 +1457,170 @@ void TezzeraPlugin::track_request(void *owner, uint32_t req_id) {
   pending_.push_back({req_id, owner});
 }
 
+void TezzeraPlugin::subscribe_profiles(void *owner,
+                                       void (*on_profile)(void *owner, const char *address)) {
+  if (!owner || !on_profile) return;
+  for (size_t i = 0; i < profile_subscribers_.size(); ++i) {
+    if (profile_subscribers_[i].owner == owner) {
+      profile_subscribers_[i].on_profile = on_profile;
+      return;
+    }
+  }
+  profile_subscribers_.push_back({owner, on_profile});
+}
+
+void TezzeraPlugin::unsubscribe_profiles(void *owner) {
+  for (size_t i = 0; i < profile_subscribers_.size();) {
+    if (profile_subscribers_[i].owner == owner) {
+      profile_subscribers_.erase(profile_subscribers_.begin() + static_cast<ptrdiff_t>(i));
+    } else {
+      ++i;
+    }
+  }
+}
+
+const WalletProfile *TezzeraPlugin::find_profile(const char *address) const {
+  if (!address || !address[0]) return nullptr;
+  for (size_t i = 0; i < profiles_.size(); ++i) {
+    if (std::strcmp(profiles_[i].address, address) == 0) {
+      return &profiles_[i];
+    }
+  }
+  return nullptr;
+}
+
+std::string TezzeraPlugin::resolve_artist_name(const Artwork &art) const {
+  return format_artist_name(art, find_profile(art.creator), text("unknown_artist"));
+}
+
+void TezzeraPlugin::ensure_profile(const char *address) {
+  if (classify_address(address) != AddressKind::WALLET) return;
+  const uint32_t now = esphome::millis();
+
+  int idx = -1;
+  for (size_t i = 0; i < profiles_.size(); ++i) {
+    if (std::strcmp(profiles_[i].address, address) == 0) {
+      idx = static_cast<int>(i);
+      break;
+    }
+  }
+
+  if (idx >= 0) {
+    WalletProfile &p = profiles_[idx];
+    if (!p.domain_pending && !p.alias_pending && profile_is_stale(p, now, kProfileTtlMs)) {
+      p.domain_done = false;
+      p.alias_done = false;
+    }
+  } else {
+    if (profiles_.size() >= kMaxProfileCache) {
+      int evict = -1;
+      uint32_t oldest_age = 0;
+      for (size_t i = 0; i < profiles_.size(); ++i) {
+        if (profiles_[i].domain_pending || profiles_[i].alias_pending) continue;
+        const uint32_t age = static_cast<uint32_t>(now - profiles_[i].updated_ms);
+        if (evict < 0 || age > oldest_age) {
+          evict = static_cast<int>(i);
+          oldest_age = age;
+        }
+      }
+      if (evict < 0) return;  // All cached entries are currently in-flight.
+      profiles_.erase(profiles_.begin() + static_cast<ptrdiff_t>(evict));
+    }
+    WalletProfile fresh;
+    copy_trimmed(fresh.address, sizeof(fresh.address), address);
+    profiles_.push_back(fresh);
+    idx = static_cast<int>(profiles_.size()) - 1;
+  }
+
+  WalletProfile &p = profiles_[idx];
+  if (pending_profiles_.size() >= kMaxInFlightProfiles) return;
+
+  if (!p.domain_done && !p.domain_pending) {
+    const uint32_t re = send_domain_resolve(this, p.address);
+    if (re) {
+      PendingProfileReq req;
+      req.req_id = re;
+      copy_utf8(req.address, sizeof(req.address), p.address);
+      req.is_alias = false;
+      pending_profiles_.push_back(req);
+      p.domain_pending = true;
+    }
+  } else if (profile_needs_alias_fallback(p)) {
+    const uint32_t re = send_alias_resolve(this, p.address);
+    if (re) {
+      PendingProfileReq req;
+      req.req_id = re;
+      copy_utf8(req.address, sizeof(req.address), p.address);
+      req.is_alias = true;
+      pending_profiles_.push_back(req);
+      p.alias_pending = true;
+    }
+  }
+}
+
 void TezzeraPlugin::on_message(JsonObjectConst message) {
   const uint32_t re = message["re"] | 0U;
   if (!re) return;
+
+  // Check wallet-to-profile resolution replies first (shared across all tiles/cards/savers).
+  for (size_t i = 0; i < pending_profiles_.size(); ++i) {
+    if (pending_profiles_[i].req_id == re) {
+      const PendingProfileReq req = pending_profiles_[i];
+      pending_profiles_.erase(pending_profiles_.begin() + static_cast<ptrdiff_t>(i));
+
+      WalletProfile *p = nullptr;
+      for (size_t j = 0; j < profiles_.size(); ++j) {
+        if (std::strcmp(profiles_[j].address, req.address) == 0) {
+          p = &profiles_[j];
+          break;
+        }
+      }
+      if (!p) return;
+
+      const uint32_t now = esphome::millis();
+      p->updated_ms = now == 0 ? 1U : now;
+      const bool ok = message["ok"] | false;
+
+      if (!req.is_alias) {
+        p->domain_pending = false;
+        p->domain_done = true;
+        if (ok && message["result"].is<JsonObjectConst>()) {
+          JsonObjectConst res = message["result"].as<JsonObjectConst>();
+          normalize_profile_name(p->primary_domain, sizeof(p->primary_domain),
+                                 res["p"] | "", p->address);
+          normalize_profile_name(p->hack_domain, sizeof(p->hack_domain),
+                                 res["h"] | "", p->address);
+        }
+        if (!resolve_profile_display_name(*p).empty()) {
+          for (size_t s = 0; s < profile_subscribers_.size(); ++s) {
+            if (profile_subscribers_[s].owner && profile_subscribers_[s].on_profile) {
+              profile_subscribers_[s].on_profile(profile_subscribers_[s].owner, p->address);
+            }
+          }
+        } else {
+          // Stage 2 waterfall: fall back to TzKT ecosystem account alias.
+          ensure_profile(p->address);
+        }
+      } else {
+        p->alias_pending = false;
+        p->alias_done = true;
+        if (ok && message["result"].is<JsonObjectConst>()) {
+          JsonObjectConst res = message["result"].as<JsonObjectConst>();
+          normalize_profile_name(p->tzkt_alias, sizeof(p->tzkt_alias),
+                                 res["al"] | "", p->address);
+        }
+        if (!resolve_profile_display_name(*p).empty()) {
+          for (size_t s = 0; s < profile_subscribers_.size(); ++s) {
+            if (profile_subscribers_[s].owner && profile_subscribers_[s].on_profile) {
+              profile_subscribers_[s].on_profile(profile_subscribers_[s].owner, p->address);
+            }
+          }
+        }
+      }
+      return;
+    }
+  }
+
   void *owner = nullptr;
   for (size_t i = 0; i < pending_.size(); ++i) {
     if (pending_[i].req_id == re) {
