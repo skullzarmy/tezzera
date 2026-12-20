@@ -1,0 +1,15 @@
+tezzera:
+  pause_switch: tezzera_pause_rotation
+  next_button: tezzera_next_artwork
+
+switch:
+  - platform: template
+    name: Pause rotation
+    id: tezzera_pause_rotation
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+
+button:
+  - platform: template
+    name: Next artwork
+    id: tezzera_next_artwork

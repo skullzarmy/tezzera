@@ -1,0 +1,6 @@
+.preview/
+.DS_Store
+*.o
+*.out
+__pycache__/
+*.pyc

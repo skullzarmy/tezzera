@@ -1,0 +1,193 @@
+id: tezzera
+version: 0.1.0
+api: "0.31"
+icon: palette
+maintainer: skullzarmy
+license: MIT
+stage: beta
+topics: [photos, media]
+requires:
+  esphome: 2026.6.2
+boards: any
+flash_kb: 24
+
+permissions:
+  network: [api.tzkt.io, assets.objkt.media]
+attributes: [cloud]
+privacy: https://github.com/skullzarmy/tezzera#privacy
+
+settings:
+  - { key: pause_rotation, label: setting_pause, hint: setting_pause_hint }
+  - { key: next_artwork, label: setting_next, hint: setting_next_hint }
+
+fetch:
+  # Primary wallet feed: runs once per followed wallet address and merges into one list.
+  # Keeps FA standard and TZIP-21 formats[0..1] metadata so the screen selects the best rendition.
+  - id: wallet_feed
+    each: wallets
+    url: "https://api.tzkt.io/v1/tokens/balances?account={wallets}&balance.gt=0&token.metadata.artifactUri.null=false&limit=12&sort.desc=lastTime&select=token.contract%20as%20ct,token.tokenId%20as%20id,token.standard%20as%20std,token.metadata.name%20as%20n,token.metadata.creators%20as%20cr,token.metadata.formats%20as%20f,lastTime%20as%20t,transfersCount%20as%20tx"
+    every: 10m
+    map:
+      items: "$[*]"
+      sort: -t
+      limit: 12
+      fields:
+        c: ct.address
+        ca: ct.alias
+        id: id
+        std: std
+        n: n
+        cr: "cr[0]"
+        m0: "f[0].mimeType"
+        d0: "f[0].dimensions.value"
+        s0: "f[0].fileSize"
+        m1: "f[1].mimeType"
+        t: { path: t, as: epoch }
+        tx: { path: tx, as: number }
+
+  # On-demand contract feed: fetched by the screen for each followed KT1 contract address.
+  - id: contract_tokens
+    asked: [contract, sort_dir, sort_field]
+    url: "https://api.tzkt.io/v1/tokens?contract={contract}&metadata.artifactUri.null=false&limit=12&sort.{sort_dir}={sort_field}&select=contract%20as%20ct,tokenId%20as%20id,standard%20as%20std,metadata.name%20as%20n,metadata.creators%20as%20cr,metadata.formats%20as%20f,firstTime%20as%20t,transfersCount%20as%20tx"
+    every: 10m
+    map:
+      items: "$[*]"
+      limit: 12
+      fields:
+        c: ct.address
+        ca: ct.alias
+        id: id
+        std: std
+        n: n
+        cr: "cr[0]"
+        m0: "f[0].mimeType"
+        d0: "f[0].dimensions.value"
+        s0: "f[0].fileSize"
+        m1: "f[1].mimeType"
+        t: { path: t, as: epoch }
+        tx: { path: tx, as: number }
+
+  # On-demand wallet sort override: fetched when oldest or popular sort needs non-default TzKT ordering.
+  - id: wallet_tokens
+    asked: [wallet, sort_dir, sort_field]
+    url: "https://api.tzkt.io/v1/tokens/balances?account={wallet}&balance.gt=0&token.metadata.artifactUri.null=false&limit=12&sort.{sort_dir}={sort_field}&select=token.contract%20as%20ct,token.tokenId%20as%20id,token.standard%20as%20std,token.metadata.name%20as%20n,token.metadata.creators%20as%20cr,token.metadata.formats%20as%20f,lastTime%20as%20t,transfersCount%20as%20tx"
+    every: 10m
+    map:
+      items: "$[*]"
+      limit: 12
+      fields:
+        c: ct.address
+        ca: ct.alias
+        id: id
+        std: std
+        n: n
+        cr: "cr[0]"
+        m0: "f[0].mimeType"
+        d0: "f[0].dimensions.value"
+        s0: "f[0].fileSize"
+        m1: "f[1].mimeType"
+        t: { path: t, as: epoch }
+        tx: { path: tx, as: number }
+
+tiles:
+  - id: art
+    name: tile_name
+    icon: palette
+    sizes: { min: 1x1, max: 4x4, full: true }
+    memory: 2800
+    pictures: 1
+    data: wallet_feed
+    example: tile_example
+    preview: { title: "{n}" }
+    options:
+      - { id: wallets, kind: text, multiple: 8, label: opt_wallets, hint: opt_wallets_hint, default: [] }
+      - { id: contracts, kind: text, multiple: 8, label: opt_contracts, hint: opt_contracts_hint, default: [] }
+      - id: sort
+        kind: choice
+        label: opt_sort
+        hint: opt_sort_hint
+        default: newest
+        choices:
+          - { value: newest, label: sort_newest }
+          - { value: oldest, label: sort_oldest }
+          - { value: random, label: sort_random }
+          - { value: popular, label: sort_popular }
+          - { value: title, label: sort_title }
+      - { id: interval, kind: number, min: 0, max: 3600, step: 10, unit: s, default: 60, label: opt_interval, hint: opt_interval_hint }
+      - id: media
+        kind: choice
+        label: opt_media
+        hint: opt_media_hint
+        default: all
+        choices:
+          - { value: all, label: media_all }
+          - { value: stills_gifs, label: media_stills_gifs }
+          - { value: stills_only, label: media_stills_only }
+      - id: fit
+        kind: choice
+        group: group_display
+        label: opt_fit
+        hint: opt_fit_hint
+        default: cover
+        choices:
+          - { value: cover, label: fit_cover }
+          - { value: contain, label: fit_contain }
+      - { id: caption, kind: toggle, group: group_display, default: true, label: opt_caption, hint: opt_caption_hint }
+      - id: transition
+        kind: choice
+        group: group_display
+        label: opt_transition
+        hint: opt_transition_hint
+        default: slide
+        choices:
+          - { value: slide, label: transition_slide }
+          - { value: none, label: transition_none }
+
+cards:
+  - { id: artwork, name: card_name, wide: true, pictures: 1 }
+
+savers:
+  - id: gallery
+    name: saver_name
+    icon: palette
+    step: own
+    memory: 1800
+    pictures: 1
+    taps: true
+    data: wallet_feed
+    when: always
+    example: saver_example
+    options:
+      - { id: wallets, kind: text, multiple: 8, label: opt_wallets, hint: opt_wallets_hint, default: [] }
+      - { id: contracts, kind: text, multiple: 8, label: opt_contracts, hint: opt_contracts_hint, default: [] }
+      - id: sort
+        kind: choice
+        label: opt_sort
+        hint: opt_sort_hint
+        default: random
+        choices:
+          - { value: newest, label: sort_newest }
+          - { value: oldest, label: sort_oldest }
+          - { value: random, label: sort_random }
+          - { value: popular, label: sort_popular }
+          - { value: title, label: sort_title }
+      - { id: interval, kind: number, min: 0, max: 3600, step: 10, unit: s, default: 90, label: opt_interval, hint: opt_interval_hint }
+      - id: media
+        kind: choice
+        label: opt_media
+        hint: opt_media_hint
+        default: all
+        choices:
+          - { value: all, label: media_all }
+          - { value: stills_gifs, label: media_stills_gifs }
+          - { value: stills_only, label: media_stills_only }
+      - id: fit
+        kind: choice
+        label: opt_fit
+        hint: opt_fit_hint
+        default: contain
+        choices:
+          - { value: cover, label: fit_cover }
+          - { value: contain, label: fit_contain }
+      - { id: caption, kind: toggle, default: true, label: opt_caption, hint: opt_caption_hint }
+      - { id: clock, kind: toggle, default: true, label: opt_clock, hint: opt_clock_hint }
