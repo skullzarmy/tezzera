@@ -21,6 +21,17 @@ struct FetchSubscriber {
   void (*on_msg)(void *owner, JsonObjectConst msg) = nullptr;
 };
 
+struct ProfileSubscriber {
+  void *owner = nullptr;
+  void (*on_profile)(void *owner, const char *address) = nullptr;
+};
+
+struct PendingProfileReq {
+  uint32_t req_id = 0;
+  char address[40] = {};
+  bool is_alias = false;
+};
+
 struct ActiveDeck {
   tessera::List<Artwork> items;
   int index = 0;
@@ -56,6 +67,13 @@ class TezzeraPlugin : public Component, public tessera::Plugin {
   void unsubscribe(void *owner);
   void track_request(void *owner, uint32_t req_id);
 
+  // Shared wallet-to-profile cache (hack.tez resolve -> TzKT alias fallback).
+  void subscribe_profiles(void *owner, void (*on_profile)(void *owner, const char *address));
+  void unsubscribe_profiles(void *owner);
+  const WalletProfile *find_profile(const char *address) const;
+  std::string resolve_artist_name(const Artwork &art) const;
+  void ensure_profile(const char *address);
+
   // Shared active deck for ArtworkDetailCard (open from a tile or standalone).
   ActiveDeck &deck() { return deck_; }
   const ActiveDeck &deck() const { return deck_; }
@@ -80,6 +98,9 @@ class TezzeraPlugin : public Component, public tessera::Plugin {
   uint32_t advance_nonce_ = 0;
   tessera::List<FetchSubscriber> subscribers_;
   tessera::List<PendingRequest> pending_;
+  tessera::List<WalletProfile> profiles_;
+  tessera::List<ProfileSubscriber> profile_subscribers_;
+  tessera::List<PendingProfileReq> pending_profiles_;
   ActiveDeck deck_;
 };
 

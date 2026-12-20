@@ -8,11 +8,14 @@ Display Tezos FA2 and FA1.2 artwork from your wallets or favorite contracts on a
 ## What it shows
 
 - **Tezos Art tile** (`1x1` up to `4x4`, or the full page): cycles through artworks from one or more wallet addresses (`tz1`, `tz2`, `tz3`, `tz4`) and/or collection contracts (`KT1`) on the same tile.
-- **Artwork Details card**: tap a tile to inspect the full uncropped artwork alongside its FA standard, media type, TZIP-21 dimensions, file size, token ID, contract, and transfer count, with **Prev**, **Shuffle**, and **Next** controls.
+- **Artwork Details card**: tap a tile to inspect the full uncropped artwork alongside its resolved artist name, FA standard, media type, TZIP-21 dimensions, file size, token ID, contract, and transfer count, with **Prev**, **Shuffle**, and **Next** controls.
 - **Tezos Gallery screensaver**: dark full-glass standby frame with optional clock, caption, and touch-safe **Prev**/**Next** controls that advance art without waking the screen.
+- **Automatic artist identity resolution**: modeled on `hack.tez`, resolves creator wallet addresses to their `.tez` reverse record, primary `.hack.tez` domain, or TzKT ecosystem alias before falling back to a shortened address.
 - **No-picture boards**: on smaller boards without picture memory (such as the 2.8-inch CYD), tiles cleanly show an editorial metadata placard instead of a blank card.
 
 ## Set up
+
+> New to Tessera? Follow the [beginner Home Assistant &amp; ~$30 4-inch screen setup guide](https://skullzarmy.github.io/tezzera/guide/) to flash your first display and install Tezzera from scratch.
 
 1. Install **Tessera** in Home Assistant if you haven't already:
    [![Open your Home Assistant instance and show the add add-on repository dialog for Tessera.](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FMaxGramser%2Fhomeassistant_espscreen)
@@ -57,9 +60,10 @@ Verified on physical Tessera hardware and on Tessera's native firmware preview b
 
 ## Privacy
 
-Tezzera makes read-only requests through the Tessera app to two public services:
+Tezzera makes read-only requests through the Tessera app to three public services:
 
-- **`api.tzkt.io`**: queried for the public wallet or contract addresses you enter in tile or screensaver options to retrieve FA token metadata and TZIP-21 format records.
+- **`api.tzkt.io`**: queried for the public wallet or contract addresses you enter in tile or screensaver options to retrieve FA token metadata and TZIP-21 format records, and for fallback creator account aliases (`/v1/accounts/{address}`) when no domain name is found.
+- **`hacktez.com`**: queried read-only (`/api/v1/resolve/{address}`) for creator wallet-to-domain reverse resolution (Tezos Domains reverse record or primary `.hack.tez` domain).
 - **`assets.objkt.media`**: queried to fetch the thumbnail rendition of each displayed artwork.
 
 No API keys, private keys, wallet signatures, or Home Assistant entity states are read or sent.

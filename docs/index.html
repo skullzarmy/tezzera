@@ -5,9 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <meta name="description" content="Display Tezos FA2 and FA1.2 artwork from wallets or contracts on any Tessera Home Assistant display, with smart sorting, random shuffle, detail cards, and a standby gallery screensaver.">
+  <link rel="canonical" href="https://skullzarmy.github.io/tezzera/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Tezzera">
   <meta property="og:title" content="Tezzera — Tezos Art Plugin for Tessera">
   <meta property="og:description" content="Curated FA2 and FA1.2 Tezos art frame for Tessera ESP32 Home Assistant screens.">
-  <meta property="og:image" content="./store.png">
+  <meta property="og:url" content="https://skullzarmy.github.io/tezzera/">
+  <meta property="og:image" content="https://skullzarmy.github.io/tezzera/store.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Tezzera — Tezos Art Plugin for Tessera">
+  <meta name="twitter:description" content="Curated FA2 and FA1.2 Tezos art frame for Tessera ESP32 Home Assistant screens.">
+  <meta name="twitter:image" content="https://skullzarmy.github.io/tezzera/store.png">
   <title>Tezzera — Tezos Art Plugin for Tessera</title>
   <link rel="icon" type="image/svg+xml" href="./logo.svg">
   <link rel="stylesheet" href="./styles.css">
@@ -19,9 +27,10 @@
       <a class="brand" href="#top" aria-label="Tezzera home">
         <img class="brand-logo" src="./logo.svg" alt="" width="30" height="30" aria-hidden="true">
         <span class="brand-name">Tezzera</span>
-        <span class="version-pill">v0.1.1</span>
+        <span class="version-pill">v0.2.0</span>
       </a>
       <nav class="site-nav" aria-label="Primary">
+        <a href="./guide/">Setup Guide</a>
         <a href="#install">Install</a>
         <a href="#features">Features</a>
         <a href="#gallery">Gallery</a>
@@ -43,6 +52,7 @@
           </p>
           <div class="cta-row">
             <a class="btn btn-primary" href="#install">Add to Home Assistant</a>
+            <a class="btn btn-secondary" href="./guide/">Beginner Setup Guide</a>
             <a class="btn btn-secondary" href="https://github.com/skullzarmy/tezzera" target="_blank" rel="noopener noreferrer">View Source</a>
           </div>
           <p class="hero-meta">
@@ -67,6 +77,14 @@
           <h2>Add to Home Assistant</h2>
           <p>Use these official Home Assistant links to install Tessera, add Tezzera, and manage its controls.</p>
         </div>
+
+        <aside class="guide-banner" aria-label="Beginner setup guide">
+          <div>
+            <strong>New to Tessera?</strong>
+            <p>Already have Home Assistant running? Start with our step-by-step guide to buying and flashing your first ~$30 4-inch ESP32-S3 screen for Tezzera.</p>
+          </div>
+          <a class="btn btn-primary" href="./guide/">Read the Setup Guide →</a>
+        </aside>
 
         <div class="ha-badges" aria-label="Quick Home Assistant actions">
           <a href="https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FMaxGramser%2Fhomeassistant_espscreen"
@@ -196,6 +214,10 @@
             <p>Selects the smallest sufficient HTTP 200 (no-redirect) rendition (<code>thumb288</code> vs <code>thumb400</code>) based on tile size and natural dimensions, with automatic fallback.</p>
           </article>
           <article class="feature-card">
+            <h3>Automatic Artist Names</h3>
+            <p>Modeled on <code>hack.tez</code>, creator wallets resolve to their <code>.tez</code> reverse record, primary <code>.hack.tez</code> domain, or TzKT ecosystem alias with zero-flicker text updates.</p>
+          </article>
+          <article class="feature-card">
             <h3>No-Picture Board Ready</h3>
             <p>On smaller displays without picture memory (such as the 2.8-inch CYD), tiles render a crisp editorial metadata placard instead of a blank box.</p>
           </article>
@@ -254,8 +276,9 @@
         <div>
           <h2>Privacy &amp; verification</h2>
           <p>
-            Tezzera performs read-only requests through the Tessera app to two public endpoints:
-            <code>api.tzkt.io</code> (public wallet/contract FA token metadata and TZIP-21 formats) and
+            Tezzera performs read-only requests through the Tessera app to three public endpoints:
+            <code>api.tzkt.io</code> (public wallet/contract FA token metadata, TZIP-21 formats, and fallback account aliases),
+            <code>hacktez.com</code> (read-only wallet-to-domain reverse resolution for <code>.tez</code> and <code>.hack.tez</code> names), and
             <code>assets.objkt.media</code> (artwork thumbnail renditions). No API keys, private keys,
             wallet signatures, or Home Assistant entity states are ever sent.
           </p>
@@ -274,6 +297,7 @@
     <div class="container footer-inner">
       <p>Tezzera · MIT License · Copyright © 2026 <a href="https://github.com/skullzarmy" target="_blank" rel="noopener noreferrer">skullzarmy</a></p>
       <p>
+        <a href="./guide/">Setup Guide</a> ·
         <a href="https://github.com/skullzarmy/tezzera/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> ·
         <a href="https://github.com/skullzarmy/tezzera/issues" target="_blank" rel="noopener noreferrer">Issues</a> ·
         <a href="https://github.com/MaxGramser/tessera-plugins" target="_blank" rel="noopener noreferrer">Tessera Plugins</a>

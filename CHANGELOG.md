@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0 - 2026-12-20
+- Added `hack.tez`-modeled wallet-to-profile normalization: automatically resolves creator wallet addresses via `hacktez.com/api/v1/resolve/{address}` (Tezos Domains reverse record, else `hack.tez` primary domain), falling back to `api.tzkt.io/v1/accounts/{address}` ecosystem aliases, and finally truncated addresses.
+- Shared 32-entry PSRAM-friendly profile cache with 1-hour TTL, in-flight cap (4 concurrent requests), and zero-flicker text-only UI updates across the Art tile, Artwork Details card, and Gallery screensaver.
+- Added full beginner SEO setup guide at `/guide/` for flashing a first ~$30 4-inch ESP32-S3 Tessera screen starting from Home Assistant, plus `sitemap.xml` and `robots.txt`.
+
 ## 0.1.1 - 2026-12-20
 - First tagged beta release for Tessera Community installs (switches from Test to Beta).
 - New Tezos-inspired cobalt gallery logo across the store card, website, favicon, and README.

@@ -1,5 +1,5 @@
 id: tezzera
-version: 0.1.1
+version: 0.2.0
 api: "0.31"
 icon: palette
 maintainer: skullzarmy
@@ -12,7 +12,7 @@ boards: any
 flash_kb: 24
 
 permissions:
-  network: [api.tzkt.io, assets.objkt.media]
+  network: [api.tzkt.io, assets.objkt.media, hacktez.com]
 attributes: [cloud]
 privacy: https://github.com/skullzarmy/tezzera#privacy
 
@@ -88,6 +88,27 @@ fetch:
         m1: "f[1].mimeType"
         t: { path: t, as: epoch }
         tx: { path: tx, as: number }
+
+  # On-demand wallet-to-domain normalization via hack.tez (TED reverse record, else hack.tez primary).
+  - id: resolve_domain
+    asked: [address]
+    url: "https://hacktez.com/api/v1/resolve/{address}"
+    every: 1h
+    map:
+      fields:
+        a: address
+        p: primary
+        h: hackTezPrimary
+
+  # Fallback ecosystem account alias via TzKT (TzProfiles / Objkt / Teia / known creator aliases).
+  - id: account_alias
+    asked: [address]
+    url: "https://api.tzkt.io/v1/accounts/{address}"
+    every: 1h
+    map:
+      fields:
+        a: address
+        al: alias
 
 tiles:
   - id: art

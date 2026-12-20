@@ -190,3 +190,12 @@ answers:
         - { uri: "ipfs://bafybeisolarmeridian", mimeType: "image/jpeg", dimensions: { unit: "px", value: "1600x1200" }, fileSize: "348194" }
       t: "{now-2h}"
       tx: 142
+
+  resolve_domain:
+    address: "tz1Wn4Wc6d6jieFpj2DJaNEC7HXcwKexW2By"
+    primary: "meridian.tez"
+    hackTezPrimary: "meridian.hack.tez"
+
+  account_alias:
+    address: "tz2FktQq7TMVioRJHqDBAx1WmEnCpRcUnv7Y"
+    alias: "Lattice Studio"
