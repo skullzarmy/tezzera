@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Display Tezos FA2 and FA1.2 artwork from wallets or contracts on any Tessera Home Assistant display, with smart sorting, random shuffle, detail cards, and a standby gallery screensaver.">
+  <meta property="og:title" content="Tezzera — Tezos Art Plugin for Tessera">
+  <meta property="og:description" content="Curated FA2 and FA1.2 Tezos art frame for Tessera ESP32 Home Assistant screens.">
+  <meta property="og:image" content="./store.png">
+  <title>Tezzera — Tezos Art Plugin for Tessera</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#top" aria-label="Tezzera home">
+        <span class="brand-mark" aria-hidden="true">
+          <span class="m-gold"></span>
+          <span class="m-blue"></span>
+          <span class="m-purple"></span>
+          <span class="m-green"></span>
+        </span>
+        <span class="brand-name">Tezzera</span>
+        <span class="version-pill">v0.1.0</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="#install">Install</a>
+        <a href="#features">Features</a>
+        <a href="#gallery">Gallery</a>
+        <a href="#privacy">Privacy</a>
+        <a href="https://github.com/skullzarmy/tezzera" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow">Standalone Tessera Plugin · Plugin API 0.31</p>
+          <h1>Tezos art on every Tessera screen.</h1>
+          <p class="lead">
+            Follow one or more Tezos wallets (<code>tz1</code>–<code>tz4</code>) or FA2/FA1.2 contracts (<code>KT1</code>)
+            with smart sorting, Fisher-Yates random shuffle, uncropped detail cards, and a dark standby gallery screensaver.
+          </p>
+          <div class="cta-row">
+            <a class="btn btn-primary" href="#install">Add to Home Assistant</a>
+            <a class="btn btn-secondary" href="https://github.com/skullzarmy/tezzera" target="_blank" rel="noopener noreferrer">View Source</a>
+          </div>
+          <p class="hero-meta">
+            Zero companion integration required · Read-only TzKT + Objkt CDN · MIT Licensed
+          </p>
+        </div>
+
+        <figure class="hero-media">
+          <img
+            src="./store.png"
+            alt="Tezzera running on a 10-inch panel, a 4-inch square display showing Artwork Details, and a 2.8-inch CYD metadata placard"
+            width="1280"
+            height="720"
+            fetchpriority="high">
+        </figure>
+      </div>
+    </section>
+
+    <section id="install" class="section section-alt">
+      <div class="container">
+        <div class="section-head">
+          <h2>Add to Home Assistant</h2>
+          <p>Use these official Home Assistant links to install Tessera, add Tezzera, and manage its controls.</p>
+        </div>
+
+        <div class="ha-badges" aria-label="Quick Home Assistant actions">
+          <a href="https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FMaxGramser%2Fhomeassistant_espscreen"
+             target="_blank" rel="noopener noreferrer">
+            <img src="https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg"
+                 alt="Open your Home Assistant instance and show the add add-on repository dialog for Tessera"
+                 loading="lazy" width="236" height="44">
+          </a>
+          <a href="https://my.home-assistant.io/redirect/supervisor/"
+             target="_blank" rel="noopener noreferrer">
+            <img src="https://my.home-assistant.io/badges/supervisor.svg"
+                 alt="Open your Home Assistant instance and show the Add-on Store"
+                 loading="lazy" width="188" height="44">
+          </a>
+          <a href="https://my.home-assistant.io/redirect/integration/?domain=esphome"
+             target="_blank" rel="noopener noreferrer">
+            <img src="https://my.home-assistant.io/badges/integration.svg"
+                 alt="Open your Home Assistant instance and show the ESPHome integration"
+                 loading="lazy" width="220" height="44">
+          </a>
+          <a href="https://my.home-assistant.io/redirect/automations/"
+             target="_blank" rel="noopener noreferrer">
+            <img src="https://my.home-assistant.io/badges/automations.svg"
+                 alt="Open your Home Assistant instance and show Automations"
+                 loading="lazy" width="194" height="44">
+          </a>
+        </div>
+
+        <ol class="steps-grid">
+          <li class="step-card">
+            <span class="step-num">1</span>
+            <h3>Install Tessera</h3>
+            <p>
+              Click <strong>Add Add-on Repository</strong> above to register <code>MaxGramser/homeassistant_espscreen</code>,
+              then open Add-ons and install <strong>Tessera</strong>.
+            </p>
+            <a class="text-link"
+               href="https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FMaxGramser%2Fhomeassistant_espscreen"
+               target="_blank" rel="noopener noreferrer">Open Add Repository dialog →</a>
+          </li>
+
+          <li class="step-card">
+            <span class="step-num">2</span>
+            <h3>Add Tezzera by link</h3>
+            <p>
+              In the Tessera app, open <strong>Plugins → Add with a link</strong>, paste this repository URL, add Tezzera to your screen, and build the firmware.
+            </p>
+            <div class="copy-row">
+              <code id="repo-url">https://github.com/skullzarmy/tezzera</code>
+              <span class="copy">
+                <button type="button" class="copy-button" command="--copy" commandfor="repo-url" aria-label="Copy Tezzera repository URL">
+                  <svg class="icon-copy" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                    <path fill="currentColor" d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12V1Zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2Zm0 16H8V7h11v14Z"/>
+                  </svg>
+                  <svg class="icon-check" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                    <path fill="currentColor" d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17Z"/>
+                  </svg>
+                </button>
+                <span class="tip" role="status"></span>
+              </span>
+            </div>
+          </li>
+
+          <li class="step-card">
+            <span class="step-num">3</span>
+            <h3>Configure sources &amp; sort</h3>
+            <p>
+              Place the <strong>Tezos Art</strong> tile (<code>1x1</code> to <strong>Full page</strong>) or add <strong>Tezos Gallery</strong> as a standby screensaver.
+              Enter up to 8 wallets and/or 8 <code>KT1</code> contracts, sort order, interval, and media filter.
+            </p>
+          </li>
+
+          <li class="step-card">
+            <span class="step-num">4</span>
+            <h3>Automate playback</h3>
+            <p>
+              Open the <a href="https://my.home-assistant.io/redirect/integration/?domain=esphome" target="_blank" rel="noopener noreferrer">ESPHome integration</a>
+              to access your screen's <strong>Pause rotation</strong> switch and <strong>Next artwork</strong> button inside
+              <a href="https://my.home-assistant.io/redirect/automations/" target="_blank" rel="noopener noreferrer">Home Assistant Automations</a>.
+            </p>
+            <div class="copy-row">
+              <code id="local-path">/config/tessera-plugins/tezzera/</code>
+              <span class="copy">
+                <button type="button" class="copy-button" command="--copy" commandfor="local-path" aria-label="Copy local Home Assistant plugin folder path">
+                  <svg class="icon-copy" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                    <path fill="currentColor" d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12V1Zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2Zm0 16H8V7h11v14Z"/>
+                  </svg>
+                  <svg class="icon-check" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                    <path fill="currentColor" d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17Z"/>
+                  </svg>
+                </button>
+                <span class="tip" role="status"></span>
+              </span>
+            </div>
+            <p class="field-hint">Optional local-folder install path for testing changes without GitHub.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section id="features" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>Built for Tessera hardware</h2>
+          <p>Thoughtful architecture that stays fast, memory-safe, and honest about platform limits.</p>
+        </div>
+
+        <div class="feature-grid">
+          <article class="feature-card">
+            <h3>Tezos Art Tile</h3>
+            <p>Scales cleanly from <code>1x1</code> up to <code>4x4</code> and full-page layouts. Large tiles let left/right edge taps step artworks while center taps open details.</p>
+          </article>
+          <article class="feature-card">
+            <h3>Artwork Details Card</h3>
+            <p>Full-width card showing uncropped <code>Fit::CONTAIN</code> artwork, FA standard, media badge, TZIP-21 dimensions, file size, token ID, transfers, and Prev / Shuffle / Next keys.</p>
+          </article>
+          <article class="feature-card">
+            <h3>Standby Gallery Saver</h3>
+            <p>Dark full-glass <code>step: own</code> screensaver with optional clock, caption, automatic random reshuffling, and touch-safe controls that never wake the display.</p>
+          </article>
+          <article class="feature-card">
+            <h3>Multi-Source Merging</h3>
+            <p>Combine up to 8 wallet addresses and 8 FA2/FA1.2 contracts on a single tile or saver with automatic deduplication and generation-safe refreshes.</p>
+          </article>
+          <article class="feature-card">
+            <h3>TZIP-21 Smart Sizing</h3>
+            <p>Selects the smallest sufficient HTTP 200 (no-redirect) rendition (<code>thumb288</code> vs <code>thumb400</code>) based on tile size and natural dimensions, with automatic fallback.</p>
+          </article>
+          <article class="feature-card">
+            <h3>No-Picture Board Ready</h3>
+            <p>On smaller displays without picture memory (such as the 2.8-inch CYD), tiles render a crisp editorial metadata placard instead of a blank box.</p>
+          </article>
+        </div>
+
+        <div class="media-note" role="note">
+          <h3>Media support note</h3>
+          <p>
+            Tessera currently sends static decoded frames to ESP32 screens (live video and animated GIF playback are not yet part of the plugin picture API).
+            <strong>Stills</strong> (JPEG, PNG, WebP) render natively, <strong>GIFs</strong> render frame 0 (labeled <code>GIF (frame 0)</code>),
+            and <strong>video / interactive tokens</strong> render their still preview image (labeled <code>Video preview</code> or <code>Interactive preview</code>).
+            Choose <em>All</em>, <em>Stills and GIFs</em>, or <em>Stills only</em> per tile or screensaver.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section id="gallery" class="section section-alt">
+      <div class="container">
+        <div class="section-head">
+          <h2>Preview artwork</h2>
+          <p>Original generative sample studies bundled in <code>preview/</code> and used by Tessera's real firmware bench.</p>
+        </div>
+
+        <div class="gallery-grid">
+          <figure class="art-card">
+            <img src="./preview/solar_meridian.jpg" alt="Solar Meridian geometric concentric rings" width="640" height="480" loading="lazy">
+            <figcaption><strong>Solar Meridian</strong><span>FA2 · Still · 1600×1200</span></figcaption>
+          </figure>
+          <figure class="art-card">
+            <img src="./preview/cobalt_lattice.jpg" alt="Cobalt Lattice Bauhaus geometric grid" width="480" height="480" loading="lazy">
+            <figcaption><strong>Cobalt Lattice</strong><span>FA2 · Still · 1024×1024</span></figcaption>
+          </figure>
+          <figure class="art-card">
+            <img src="./preview/signal_horizon.jpg" alt="Signal Horizon layered wave ribbons" width="640" height="420" loading="lazy">
+            <figcaption><strong>Signal Horizon</strong><span>FA2 · GIF (frame 0) · 800×525</span></figcaption>
+          </figure>
+          <figure class="art-card">
+            <img src="./preview/prism_monolith.jpg" alt="Prism Monolith architectural diamond portrait" width="420" height="560" loading="lazy">
+            <figcaption><strong>Prism Monolith</strong><span>FA2 · Video preview · 1080×1440</span></figcaption>
+          </figure>
+          <figure class="art-card">
+            <img src="./preview/drift_study.jpg" alt="Drift Study generative concentric rings" width="480" height="480" loading="lazy">
+            <figcaption><strong>Drift Study</strong><span>FA2 · Interactive preview · 1024×1024</span></figcaption>
+          </figure>
+          <figure class="art-card">
+            <img src="./preview/amber_echo.jpg" alt="Amber Echo minimalist horizon abstraction" width="640" height="480" loading="lazy">
+            <figcaption><strong>Amber Echo</strong><span>FA1.2 · Still · 1280×960</span></figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section id="privacy" class="section">
+      <div class="container privacy-layout">
+        <div>
+          <h2>Privacy &amp; verification</h2>
+          <p>
+            Tezzera performs read-only requests through the Tessera app to two public endpoints:
+            <code>api.tzkt.io</code> (public wallet/contract FA token metadata and TZIP-21 formats) and
+            <code>assets.objkt.media</code> (artwork thumbnail renditions). No API keys, private keys,
+            wallet signatures, or Home Assistant entity states are ever sent.
+          </p>
+        </div>
+        <ul class="status-list">
+          <li><strong>Verified on bench:</strong> CYD 2.8″, Guition 4″, Waveshare 4.3″ portrait, Guition 10.1″</li>
+          <li><strong>Strict checks:</strong> 0 errors, 0 warnings across <code>tools/check.py</code> &amp; <code>tools/bench.py --strict</code></li>
+          <li><strong>Unit tests:</strong> ASan/UBSan C++17 suite on every push and pull request</li>
+          <li><strong>Hardware note:</strong> Physical ESP32 flash validation pending</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>Tezzera · MIT License · Copyright © 2026 <a href="https://github.com/skullzarmy" target="_blank" rel="noopener noreferrer">skullzarmy</a></p>
+      <p>
+        <a href="https://github.com/skullzarmy/tezzera/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> ·
+        <a href="https://github.com/skullzarmy/tezzera/issues" target="_blank" rel="noopener noreferrer">Issues</a> ·
+        <a href="https://github.com/MaxGramser/tessera-plugins" target="_blank" rel="noopener noreferrer">Tessera Plugins</a>
+      </p>
+    </div>
+  </footer>
+</body>
+</html>

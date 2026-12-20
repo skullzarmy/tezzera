@@ -1,0 +1,60 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and run domain model tests
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined \
+            tests/test_tezzera_model.cpp -o /tmp/test_tezzera_model
+          /tmp/test_tezzera_model
+
+  tessera-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PyYAML
+        run: pip install pyyaml
+      - name: Clone Tessera plugins validator
+        run: git clone --depth 1 https://github.com/MaxGramser/tessera-plugins.git /tmp/tessera-plugins
+      - name: Validate plugin with tools/check.py
+        env:
+          TESSERA_REF: main
+        run: python3 /tmp/tessera-plugins/tools/check.py "$GITHUB_WORKSPACE"
+
+  pages-build-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Assemble and verify GitHub Pages bundle
+        run: |
+          mkdir -p _site/preview
+          cp -r docs/. _site/
+          cp store.png _site/store.png
+          cp preview/*.jpg _site/preview/
+          touch _site/.nojekyll
+          test -f _site/index.html
+          test -f _site/styles.css
+          test -f _site/app.js
+          test -f _site/store.png
+          python3 - <<'EOF'
+          import re
+          from pathlib import Path
+          html = Path('_site/index.html').read_text(encoding='utf-8')
+          refs = re.findall(r'(?:src|href)="(\./[^"]+)"', html)
+          assert refs, 'No local asset references found'
+          for ref in refs:
+              target = Path('_site') / ref[2:]
+              assert target.is_file(), f'Missing asset: {ref}'
+          print(f'Verified {len(refs)} local site asset references.')
+          EOF
