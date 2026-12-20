@@ -115,7 +115,7 @@
         "name": "Which variant of the 4-inch ESP32 screen should I pick, and what about the wallbox relays?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Any Guition ESP32-S3-4848S040 variant runs the full Tessera and Tezzera stack because they share the same 480x480 ST7701S display, GT911 touch controller, and PSRAM. Pick a relay version only if you plan to wire it into a wall switch box—Tessera leaves optional relays unused by default unless you configure them via Override YAML—or choose a lower-cost non-relay or enclosure option for a desk or shelf art frame."
+          "text": "Any Guition ESP32-S3-4848S040 variant runs the full Tessera and Tezzera stack because they share the same 480x480 ST7701S display, GT911 touch controller, and PSRAM. Pick a relay version only if you plan to wire it into a wall switch box—Tessera leaves optional relays unused by default unless you configure them via Override YAML—or choose a lower-cost non-relay or enclosure option for a desk or shelf art frame. Important: some models do not include built-in USB access for flashing, so make sure you pick a variant with a USB port or order the matching USB downloader attachment sold with it."
         }
       },
       {
@@ -259,7 +259,10 @@
                    href="https://www.aliexpress.us/item/3256813398286764.html"
                    target="_blank"
                    rel="noopener noreferrer">View 4″ ESP32-S3 Screen on AliExpress →</a>
-                <span class="field-hint">Clean direct product link (no tracking parameters). Choose the option that fits your mount or relay needs.</span>
+                <span class="field-hint">Clean direct product link (no tracking parameters). Choose the option that fits your mount or relay needs—and verify USB access (see below).</span>
+              </div>
+              <div class="guide-callout guide-callout-warn" role="note">
+                <strong>Check for USB access before ordering:</strong> some models/variants of this 4-inch screen (such as certain wallbox relay backplates) do <strong>not</strong> include built-in USB access for flashing. Make sure you select a variant with a USB port, <strong>or</strong> include the matching USB downloader / programmer attachment sold with the board so you can perform the initial flash.
               </div>
             </div>
 
@@ -270,7 +273,8 @@
                 add-on and compiles firmware right on your host.
               </li>
               <li>
-                <strong>A USB data cable</strong> matching the board and your Home Assistant host or computer.
+                <strong>A USB data cable</strong> matching the board and your Home Assistant host or computer
+                (plus the matching <strong>USB downloader attachment</strong> if you chose a screen variant without built-in USB access).
                 <em>Important:</em> many cheap phone cables are charge-only and will not detect the ESP32 chip.
               </li>
               <li>
@@ -491,7 +495,9 @@
                   share the same 480×480 ST7701S display, GT911 touch controller, and PSRAM. Pick a relay version only if
                   you plan to wire it into a wall switch box—Tessera leaves optional relays unused by default unless you
                   configure them via Override YAML—or choose a lower-cost non-relay or enclosure option for a desk or
-                  shelf art frame.
+                  shelf art frame. <strong>Important:</strong> some models do not include built-in USB access for
+                  flashing, so make sure you pick a variant with a USB port or order the matching USB downloader
+                  attachment sold with it.
                 </p>
               </div>
             </details>
