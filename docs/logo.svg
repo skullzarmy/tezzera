@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Tezzera logo">
+  <defs>
+    <linearGradient id="tz-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2c7df7"/>
+      <stop offset="100%" stop-color="#0b46c4"/>
+    </linearGradient>
+    <linearGradient id="tz-sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Outer gallery tile in Tezos cobalt blue -->
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#tz-bg)"/>
+  <rect x="4" y="4" width="120" height="58" rx="28" fill="url(#tz-sheen)"/>
+
+  <!-- Subtle inner museum-frame mat -->
+  <rect x="14" y="14" width="100" height="100" rx="19" fill="none" stroke="#ffffff" stroke-opacity="0.30" stroke-width="2.5"/>
+
+  <!-- Subtle warm amber gallery corner dot (distinct from Tessera's 4-square logo) -->
+  <circle cx="96" cy="30" r="6" fill="#f5b82e"/>
+
+  <!-- Balanced stylized Tezos tz (ꜩ) monogram -->
+  <g fill="none" stroke="#ffffff" stroke-linecap="round" stroke-linejoin="round" stroke-width="9">
+    <!-- Single horizontal bar from left through stem to z corner -->
+    <path d="M37 46h49"/>
+    <!-- Vertical t stem stopping cleanly above the sweeping bowl -->
+    <path d="M51 30v42"/>
+    <!-- Iconic Tezos z diagonal sweeping cleanly into the lower bowl -->
+    <path d="M86 46L63 69c11-2 23 3 23 15 0 11-9.5 18-21 18-8.5 0-15.5-3.2-19.5-8.5"/>
+  </g>
+</svg>

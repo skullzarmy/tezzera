@@ -9,6 +9,7 @@
   <meta property="og:description" content="Curated FA2 and FA1.2 Tezos art frame for Tessera ESP32 Home Assistant screens.">
   <meta property="og:image" content="./store.png">
   <title>Tezzera — Tezos Art Plugin for Tessera</title>
+  <link rel="icon" type="image/svg+xml" href="./logo.svg">
   <link rel="stylesheet" href="./styles.css">
   <script src="./app.js" defer></script>
 </head>
@@ -16,14 +17,9 @@
   <header class="site-header">
     <div class="container header-inner">
       <a class="brand" href="#top" aria-label="Tezzera home">
-        <span class="brand-mark" aria-hidden="true">
-          <span class="m-gold"></span>
-          <span class="m-blue"></span>
-          <span class="m-purple"></span>
-          <span class="m-green"></span>
-        </span>
+        <img class="brand-logo" src="./logo.svg" alt="" width="30" height="30" aria-hidden="true">
         <span class="brand-name">Tezzera</span>
-        <span class="version-pill">v0.1.0</span>
+        <span class="version-pill">v0.1.1</span>
       </a>
       <nav class="site-nav" aria-label="Primary">
         <a href="#install">Install</a>
@@ -268,7 +264,7 @@
           <li><strong>Verified on bench:</strong> CYD 2.8″, Guition 4″, Waveshare 4.3″ portrait, Guition 10.1″</li>
           <li><strong>Strict checks:</strong> 0 errors, 0 warnings across <code>tools/check.py</code> &amp; <code>tools/bench.py --strict</code></li>
           <li><strong>Unit tests:</strong> ASan/UBSan C++17 suite on every push and pull request</li>
-          <li><strong>Hardware note:</strong> Physical ESP32 flash validation pending</li>
+          <li><strong>Hardware verified:</strong> Confirmed working on a physical Tessera display</li>
         </ul>
       </div>
     </section>
