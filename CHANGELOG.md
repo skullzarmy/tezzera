@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 - 2026-12-20
+- Added native **Aleatory (`ALEATORY-001`)** support: detects `symbol: "ALEA"` tokens, classifies their canonical captures as `Still` (so they appear under **Stills only**), defaults dimensions to `1000×1000` when `formats[]` is omitted, derives generator collection names from `[Collection] #[n]` titles, and displays the `Aleatory` badge.
+- Added `aleatory.art` direct thumbnail preference (`https://aleatory.art/api/thumb/{contract}/{tokenId}`) with automatic 3-tier fallback to `assets.objkt.media` (`thumb400` / `thumb288`).
+- Generalized `on_picture` fallback retries across the Art tile, Artwork Details card, and Gallery screensaver.
+- Fixed mobile responsiveness and WCAG 2.2 AA accessibility issues across `/` and `/guide/` (`375×812` and `320×568` reflow, native Popover mobile navbar, skip link, anchor clearance, tap targets).
+
 ## 0.2.0 - 2026-12-20
 - Added `hack.tez`-modeled wallet-to-profile normalization: automatically resolves creator wallet addresses via `hacktez.com/api/v1/resolve/{address}` (Tezos Domains reverse record, else `hack.tez` primary domain), falling back to `api.tzkt.io/v1/accounts/{address}` ecosystem aliases, and finally truncated addresses.
 - Shared 32-entry PSRAM-friendly profile cache with 1-hour TTL, in-flight cap (4 concurrent requests), and zero-flicker text-only UI updates across the Art tile, Artwork Details card, and Gallery screensaver.

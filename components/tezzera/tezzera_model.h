@@ -39,6 +39,7 @@ enum class Rendition : uint8_t {
   NONE = 0,
   THUMB288 = 1,
   THUMB400 = 2,
+  ALEATORY_THUMB = 3,
 };
 
 struct SortParams {
@@ -54,6 +55,7 @@ struct Artwork {
   char token_id[32] = {};
   char standard[8] = {};
   char title[52] = {};
+  char symbol[16] = {};
   char creator[40] = {};
   char primary_mime[36] = {};
   char secondary_mime[36] = {};
@@ -63,6 +65,7 @@ struct Artwork {
   uint32_t timestamp = 0;
   uint32_t transfers = 0;
   MediaKind media_kind = MediaKind::UNKNOWN;
+  bool is_aleatory = false;
 };
 
 inline bool is_base58_char(char c) {
@@ -181,7 +184,15 @@ inline MediaKind classify_single_mime(const char *mime) {
   return MediaKind::UNKNOWN;
 }
 
-inline MediaKind classify_media(const char *primary_mime, const char *secondary_mime) {
+inline bool is_aleatory_symbol(const char *sym) {
+  if (!sym || !sym[0]) return false;
+  char trimmed[16] = {};
+  copy_trimmed(trimmed, sizeof(trimmed), sym);
+  return ascii_casecmp(trimmed, "ALEA") == 0;
+}
+
+inline MediaKind classify_media(const char *primary_mime, const char *secondary_mime,
+                                const char *symbol = nullptr) {
   // Check SVG before generic image/ prefix since SVG is interactive/vector.
   if (primary_mime && starts_with_ci(primary_mime, "image/svg")) {
     return MediaKind::INTERACTIVE;
@@ -191,7 +202,11 @@ inline MediaKind classify_media(const char *primary_mime, const char *secondary_
   if (secondary_mime && starts_with_ci(secondary_mime, "image/svg")) {
     return MediaKind::INTERACTIVE;
   }
-  return classify_single_mime(secondary_mime);
+  MediaKind secondary = classify_single_mime(secondary_mime);
+  if (secondary != MediaKind::UNKNOWN) return secondary;
+  // ALEATORY-001 pieces omit formats[] but pin a canonical 1000x1000 static PNG capture.
+  if (is_aleatory_symbol(symbol)) return MediaKind::STILL;
+  return MediaKind::UNKNOWN;
 }
 
 inline bool matches_filter(const Artwork &art, MediaFilter filter) {
@@ -257,9 +272,8 @@ inline uint32_t parse_u32(const char *s) {
 
 // Select the smallest sufficient HTTP 200 (no-redirect) CDN rendition for the
 // target pixel dimensions and source TZIP-21 natural dimensions.
-// attempt == 0: preferred tier; attempt == 1: fallback tier; attempt >= 2: NONE.
+// Aleatory tokens try aleatory.art/api/thumb first, then fall back to Objkt CDN.
 inline Rendition pick_rendition(const Artwork &art, int target_w, int target_h, uint8_t attempt = 0) {
-  if (attempt >= 2) return Rendition::NONE;
   if (classify_address(art.contract) != AddressKind::CONTRACT || !is_safe_token_id(art.token_id)) {
     return Rendition::NONE;
   }
@@ -267,14 +281,32 @@ inline Rendition pick_rendition(const Artwork &art, int target_w, int target_h, 
   const int src_max = std::max<int>(art.width, art.height);
   const bool prefer_288 = (target_max > 0 && target_max <= 288) || (src_max > 0 && src_max <= 288);
   const Rendition primary = prefer_288 ? Rendition::THUMB288 : Rendition::THUMB400;
+  const Rendition secondary =
+      primary == Rendition::THUMB288 ? Rendition::THUMB400 : Rendition::THUMB288;
+  if (art.is_aleatory) {
+    if (attempt == 0) return Rendition::ALEATORY_THUMB;
+    if (attempt == 1) return primary;
+    if (attempt == 2) return secondary;
+    return Rendition::NONE;
+  }
   if (attempt == 0) return primary;
-  return primary == Rendition::THUMB288 ? Rendition::THUMB400 : Rendition::THUMB288;
+  if (attempt == 1) return secondary;
+  return Rendition::NONE;
 }
 
 inline std::string build_media_url(const Artwork &art, Rendition r) {
   if (r == Rendition::NONE) return {};
   if (classify_address(art.contract) != AddressKind::CONTRACT || !is_safe_token_id(art.token_id)) {
     return {};
+  }
+  if (r == Rendition::ALEATORY_THUMB) {
+    std::string url;
+    url.reserve(112);
+    url += "https://aleatory.art/api/thumb/";
+    url += art.contract;
+    url += '/';
+    url += art.token_id;
+    return url;
   }
   const char *variant = r == Rendition::THUMB288 ? "thumb288" : "thumb400";
   std::string url;
@@ -446,12 +478,34 @@ inline const char *media_badge_key(MediaKind kind) {
   return "media_artwork";
 }
 
+inline const char *media_badge_key(const Artwork &art) {
+  if (art.is_aleatory) return "media_aleatory";
+  return media_badge_key(art.media_kind);
+}
+
 inline const char *artwork_display_artist(const Artwork &art) {
   return art.creator;
 }
 
+// Derive generator collection name from Aleatory's "[Collection] #[n]" title format.
+inline std::string extract_aleatory_collection(const char *title) {
+  if (title && title[0]) {
+    const char *p = title;
+    while ((p = std::strstr(p, " #")) != nullptr) {
+      if (std::isdigit(static_cast<unsigned char>(p[2]))) {
+        size_t len = static_cast<size_t>(p - title);
+        while (len > 0 && std::isspace(static_cast<unsigned char>(title[len - 1]))) --len;
+        if (len > 0) return std::string(title, len);
+      }
+      p += 2;
+    }
+  }
+  return "Aleatory";
+}
+
 inline std::string artwork_collection_text(const Artwork &art) {
   if (art.contract_alias[0]) return std::string(art.contract_alias);
+  if (art.is_aleatory) return extract_aleatory_collection(art.title);
   return short_address(art.contract);
 }
 

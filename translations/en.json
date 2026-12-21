@@ -12,6 +12,7 @@
     "media_gif": "GIF (frame 0)",
     "media_video": "Video preview",
     "media_interactive": "Interactive preview",
+    "media_aleatory": "Aleatory",
     "media_artwork": "Artwork",
     "token_prefix": "#",
     "by_prefix": "By ",

@@ -45,6 +45,8 @@ static bool parse_artwork_item(JsonObjectConst obj, Artwork &out) {
   copy_trimmed(out.contract_alias, sizeof(out.contract_alias), obj["ca"] | "");
   copy_trimmed(out.standard, sizeof(out.standard), obj["std"] | "");
   copy_trimmed(out.title, sizeof(out.title), obj["n"] | "");
+  copy_trimmed(out.symbol, sizeof(out.symbol), obj["sym"] | "");
+  out.is_aleatory = is_aleatory_symbol(out.symbol);
   copy_trimmed(out.creator, sizeof(out.creator), obj["cr"] | "");
   copy_trimmed(out.primary_mime, sizeof(out.primary_mime), obj["m0"] | "");
   copy_trimmed(out.secondary_mime, sizeof(out.secondary_mime), obj["m1"] | "");
@@ -61,7 +63,11 @@ static bool parse_artwork_item(JsonObjectConst obj, Artwork &out) {
 
   out.timestamp = obj["t"] | 0U;
   out.transfers = static_cast<uint32_t>(std::max(0, obj["tx"] | 0));
-  out.media_kind = classify_media(out.primary_mime, out.secondary_mime);
+  out.media_kind = classify_media(out.primary_mime, out.secondary_mime, out.symbol);
+  if (out.is_aleatory && out.width == 0 && out.height == 0) {
+    out.width = 1000;
+    out.height = 1000;
+  }
   return true;
 }
 
@@ -81,8 +87,8 @@ static std::string artist_or_short(const Artwork &art, const TezzeraPlugin *plug
 
 static std::string subtitle_text(const Artwork &art, const TezzeraPlugin *plugin) {
   std::string out = artist_or_short(art, plugin);
-  const char *badge = plugin->text(media_badge_key(art.media_kind));
-  if (badge && badge[0] && art.media_kind != MediaKind::STILL) {
+  const char *badge = plugin->text(media_badge_key(art));
+  if (badge && badge[0] && (art.is_aleatory || art.media_kind != MediaKind::STILL)) {
     if (!out.empty()) out += " | ";
     out += badge;
   }
@@ -339,16 +345,15 @@ class TezzeraArtTile : public tessera::Tile {
       if (note_) lv_obj_add_flag(note_, LV_OBJ_FLAG_HIDDEN);
       return;
     }
-    // Try alternate rendition tier once (thumb288 <-> thumb400) before showing fallback text.
-    if (rendition_attempt_ == 0) {
-      const Artwork &art = deck_[index_];
-      const Rendition next = pick_rendition(art, width_, height_, 1);
-      if (next != Rendition::NONE) {
-        rendition_attempt_ = 1;
-        ui::set_picture(place_, build_media_url(art, next),
-                        cover_ ? tessera::Fit::COVER : tessera::Fit::CONTAIN);
-        return;
-      }
+    // Try next fallback tier (aleatory.art/api/thumb -> thumb400 <-> thumb288) before showing fallback text.
+    const uint8_t next_attempt = static_cast<uint8_t>(rendition_attempt_ + 1);
+    const Artwork &art = deck_[index_];
+    const Rendition next = pick_rendition(art, width_, height_, next_attempt);
+    if (next != Rendition::NONE) {
+      rendition_attempt_ = next_attempt;
+      ui::set_picture(place_, build_media_url(art, next),
+                      cover_ ? tessera::Fit::COVER : tessera::Fit::CONTAIN);
+      return;
     }
     img_failed_ = true;
     render_status_only();
@@ -808,11 +813,12 @@ class ArtworkDetailCard : public tessera::Card {
   void on_picture(lv_obj_t *place, tessera::PictureState state) override {
     if (!place || place != place_ || state == tessera::PictureState::SHOWN) return;
     auto &d = plugin_->deck();
-    if (!d.valid || d.items.empty() || rendition_attempt_ > 0) return;
+    if (!d.valid || d.items.empty()) return;
     const Artwork &art = d.items[d.index];
-    const Rendition fallback = pick_rendition(art, pic_w_, pic_h_, 1);
+    const uint8_t next_attempt = static_cast<uint8_t>(rendition_attempt_ + 1);
+    const Rendition fallback = pick_rendition(art, pic_w_, pic_h_, next_attempt);
     if (fallback != Rendition::NONE) {
-      rendition_attempt_ = 1;
+      rendition_attempt_ = next_attempt;
       ui::set_picture(place_, build_media_url(art, fallback), tessera::Fit::CONTAIN);
     }
   }
@@ -911,7 +917,7 @@ class ArtworkDetailCard : public tessera::Card {
     std::string spec;
     const char *std_lbl = standard_label(art.standard);
     if (std_lbl[0]) spec += std_lbl;
-    const std::string kind = plugin_->text(media_badge_key(art.media_kind));
+    const std::string kind = plugin_->text(media_badge_key(art));
     if (!kind.empty()) {
       if (!spec.empty()) spec += " | ";
       spec += kind;
@@ -1111,15 +1117,14 @@ class TezzeraGallerySaver : public tessera::Saver {
       if (note_) lv_obj_add_flag(note_, LV_OBJ_FLAG_HIDDEN);
       return;
     }
-    if (rendition_attempt_ == 0) {
-      const Artwork &art = deck_[index_];
-      const Rendition next = pick_rendition(art, width_, height_, 1);
-      if (next != Rendition::NONE) {
-        rendition_attempt_ = 1;
-        ui::set_picture(place_, build_media_url(art, next),
-                        cover_ ? tessera::Fit::COVER : tessera::Fit::CONTAIN);
-        return;
-      }
+    const uint8_t next_attempt = static_cast<uint8_t>(rendition_attempt_ + 1);
+    const Artwork &art = deck_[index_];
+    const Rendition next = pick_rendition(art, width_, height_, next_attempt);
+    if (next != Rendition::NONE) {
+      rendition_attempt_ = next_attempt;
+      ui::set_picture(place_, build_media_url(art, next),
+                      cover_ ? tessera::Fit::COVER : tessera::Fit::CONTAIN);
+      return;
     }
     img_failed_ = true;
     render_note();

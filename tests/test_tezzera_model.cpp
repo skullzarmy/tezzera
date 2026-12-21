@@ -315,6 +315,61 @@ static void test_wallet_profile_normalization() {
   assert(profile_is_stale(sp, 0x00000100U, 0x200U));
 }
 
+static void test_aleatory_support() {
+  assert(is_aleatory_symbol("ALEA"));
+  assert(is_aleatory_symbol(" alea "));
+  assert(!is_aleatory_symbol("OBJKT"));
+  assert(!is_aleatory_symbol(""));
+  assert(!is_aleatory_symbol(nullptr));
+
+  assert(classify_media("", "", "ALEA") == MediaKind::STILL);
+  assert(classify_media("", "", "alea") == MediaKind::STILL);
+  assert(classify_media("", "", "") == MediaKind::UNKNOWN);
+  assert(classify_media("image/gif", "", "ALEA") == MediaKind::GIF);
+
+  Artwork alea;
+  copy_utf8(alea.contract, sizeof(alea.contract), "KT1AgAnZBSaTueavJT3AbUqCz3YwqkXSUZvY");
+  copy_utf8(alea.token_id, sizeof(alea.token_id), "0");
+  copy_utf8(alea.title, sizeof(alea.title), "Boring 9X9 #1");
+  copy_utf8(alea.standard, sizeof(alea.standard), "fa2");
+  copy_utf8(alea.symbol, sizeof(alea.symbol), "ALEA");
+  alea.is_aleatory = true;
+  alea.width = 1000;
+  alea.height = 1000;
+  alea.media_kind = classify_media("", "", alea.symbol);
+
+  assert(matches_filter(alea, MediaFilter::ALL));
+  assert(matches_filter(alea, MediaFilter::STILLS_AND_GIFS));
+  assert(matches_filter(alea, MediaFilter::STILLS_ONLY));
+  assert(std::strcmp(media_badge_key(alea), "media_aleatory") == 0);
+
+  // Generator collection extraction from Aleatory title convention
+  assert(extract_aleatory_collection("Boring 9X9 #1") == "Boring 9X9");
+  assert(extract_aleatory_collection("Prancer 3D #1 \xc2\xb7 Weroxie") == "Prancer 3D");
+  assert(extract_aleatory_collection("Algorithm - Mycelial Atlas #6") == "Algorithm - Mycelial Atlas");
+  assert(extract_aleatory_collection("No Number") == "Aleatory");
+  assert(extract_aleatory_collection("") == "Aleatory");
+  assert(artwork_collection_text(alea) == "Boring 9X9");
+
+  copy_utf8(alea.contract_alias, sizeof(alea.contract_alias), "Custom Alias");
+  assert(artwork_collection_text(alea) == "Custom Alias");
+  alea.contract_alias[0] = '\0';
+
+  // 3-tier fallback ladder: aleatory.art/api/thumb -> Objkt primary -> Objkt alternate -> NONE
+  assert(pick_rendition(alea, 400, 400, 0) == Rendition::ALEATORY_THUMB);
+  assert(pick_rendition(alea, 400, 400, 1) == Rendition::THUMB400);
+  assert(pick_rendition(alea, 400, 400, 2) == Rendition::THUMB288);
+  assert(pick_rendition(alea, 400, 400, 3) == Rendition::NONE);
+
+  assert(pick_rendition(alea, 200, 200, 0) == Rendition::ALEATORY_THUMB);
+  assert(pick_rendition(alea, 200, 200, 1) == Rendition::THUMB288);
+  assert(pick_rendition(alea, 200, 200, 2) == Rendition::THUMB400);
+  assert(pick_rendition(alea, 200, 200, 3) == Rendition::NONE);
+
+  assert(build_media_url(alea, Rendition::ALEATORY_THUMB) ==
+         "https://aleatory.art/api/thumb/KT1AgAnZBSaTueavJT3AbUqCz3YwqkXSUZvY/0");
+}
+
 int main() {
   test_classify_address();
   test_media_and_filters();
@@ -322,6 +377,7 @@ int main() {
   test_sort_and_dedup();
   test_formatters_and_utf8();
   test_wallet_profile_normalization();
+  test_aleatory_support();
   std::puts("test_tezzera_model: ALL PASSED");
   return 0;
 }
