@@ -61,3 +61,87 @@ if ('CommandEvent' in window) {
     if (target) copy(button, target);
   });
 }
+
+// Responsive site navigation: native Popover when narrow, inline row when it fits.
+if (!Object.hasOwn(HTMLElement.prototype, 'popover')) {
+  import('https://unpkg.com/@oddbird/popover-polyfill@latest/dist/popover.min.js');
+}
+
+const header = document.querySelector('.site-header');
+const headerInner = header?.querySelector('.header-inner');
+const menu = document.getElementById('site-menu');
+
+if (header && headerInner && menu) {
+  let isWide = false;
+  let lastHeaderWidth = 0;
+  let measureRaf = 0;
+
+  const isPopoverOpen = () => {
+    try {
+      return menu.matches(':popover-open');
+    } catch {
+      return false;
+    }
+  };
+
+  const syncNavbar = (force = false) => {
+    const currentWidth = header.getBoundingClientRect().width;
+    if (!force && !isWide && currentWidth <= lastHeaderWidth) {
+      return;
+    }
+    lastHeaderWidth = currentWidth;
+
+    const wasOpen = !isWide && isPopoverOpen();
+
+    header.classList.add('is-measuring', 'is-wide');
+    menu.removeAttribute('popover');
+    const fitsInline = headerInner.scrollWidth <= headerInner.clientWidth;
+
+    if (fitsInline) {
+      isWide = true;
+    } else {
+      isWide = false;
+      header.classList.remove('is-wide');
+      menu.setAttribute('popover', 'auto');
+      if (wasOpen && typeof menu.showPopover === 'function') {
+        try {
+          menu.showPopover();
+        } catch {
+          // Ignore if popover API is unavailable or element is not connected.
+        }
+      }
+    }
+
+    cancelAnimationFrame(measureRaf);
+    measureRaf = requestAnimationFrame(() => {
+      header.classList.remove('is-measuring');
+    });
+  };
+
+  // Close the mobile popover when tapping a same-page anchor link.
+  menu.addEventListener('click', (event) => {
+    if (isWide) return;
+    const link = event.target.closest('a[href*="#"]');
+    if (!link) return;
+    if (link.pathname === location.pathname && link.hash && typeof menu.hidePopover === 'function') {
+      try {
+        menu.hidePopover();
+      } catch {
+        // Ignore if already closed.
+      }
+    }
+  });
+
+  syncNavbar(true);
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => syncNavbar(true));
+  }
+
+  if ('ResizeObserver' in window) {
+    const ro = new ResizeObserver(() => syncNavbar(false));
+    ro.observe(header);
+    ro.observe(menu);
+  } else {
+    window.addEventListener('resize', () => syncNavbar(false));
+  }
+}
