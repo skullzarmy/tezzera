@@ -1,5 +1,5 @@
 id: tezzera
-version: 0.2.0
+version: 0.3.0
 api: "0.31"
 icon: palette
 maintainer: skullzarmy
@@ -12,7 +12,7 @@ boards: any
 flash_kb: 24
 
 permissions:
-  network: [api.tzkt.io, assets.objkt.media, hacktez.com]
+  network: [api.tzkt.io, assets.objkt.media, hacktez.com, aleatory.art]
 attributes: [cloud]
 privacy: https://github.com/skullzarmy/tezzera#privacy
 
@@ -25,7 +25,7 @@ fetch:
   # Keeps FA standard and TZIP-21 formats[0..1] metadata so the screen selects the best rendition.
   - id: wallet_feed
     each: wallets
-    url: "https://api.tzkt.io/v1/tokens/balances?account={wallets}&balance.gt=0&token.metadata.artifactUri.null=false&limit=12&sort.desc=lastTime&select=token.contract%20as%20ct,token.tokenId%20as%20id,token.standard%20as%20std,token.metadata.name%20as%20n,token.metadata.creators%20as%20cr,token.metadata.formats%20as%20f,lastTime%20as%20t,transfersCount%20as%20tx"
+    url: "https://api.tzkt.io/v1/tokens/balances?account={wallets}&balance.gt=0&token.metadata.artifactUri.null=false&limit=12&sort.desc=lastTime&select=token.contract%20as%20ct,token.tokenId%20as%20id,token.standard%20as%20std,token.metadata.name%20as%20n,token.metadata.symbol%20as%20sym,token.metadata.creators%20as%20cr,token.metadata.formats%20as%20f,lastTime%20as%20t,transfersCount%20as%20tx"
     every: 10m
     map:
       items: "$[*]"
@@ -37,18 +37,18 @@ fetch:
         id: id
         std: std
         n: n
+        sym: sym
         cr: "cr[0]"
         m0: "f[0].mimeType"
         d0: "f[0].dimensions.value"
         s0: "f[0].fileSize"
-        m1: "f[1].mimeType"
         t: { path: t, as: epoch }
         tx: { path: tx, as: number }
 
   # On-demand contract feed: fetched by the screen for each followed KT1 contract address.
   - id: contract_tokens
     asked: [contract, sort_dir, sort_field]
-    url: "https://api.tzkt.io/v1/tokens?contract={contract}&metadata.artifactUri.null=false&limit=12&sort.{sort_dir}={sort_field}&select=contract%20as%20ct,tokenId%20as%20id,standard%20as%20std,metadata.name%20as%20n,metadata.creators%20as%20cr,metadata.formats%20as%20f,firstTime%20as%20t,transfersCount%20as%20tx"
+    url: "https://api.tzkt.io/v1/tokens?contract={contract}&metadata.artifactUri.null=false&limit=12&sort.{sort_dir}={sort_field}&select=contract%20as%20ct,tokenId%20as%20id,standard%20as%20std,metadata.name%20as%20n,metadata.symbol%20as%20sym,metadata.creators%20as%20cr,metadata.formats%20as%20f,firstTime%20as%20t,transfersCount%20as%20tx"
     every: 10m
     map:
       items: "$[*]"
@@ -59,18 +59,18 @@ fetch:
         id: id
         std: std
         n: n
+        sym: sym
         cr: "cr[0]"
         m0: "f[0].mimeType"
         d0: "f[0].dimensions.value"
         s0: "f[0].fileSize"
-        m1: "f[1].mimeType"
         t: { path: t, as: epoch }
         tx: { path: tx, as: number }
 
   # On-demand wallet sort override: fetched when oldest or popular sort needs non-default TzKT ordering.
   - id: wallet_tokens
     asked: [wallet, sort_dir, sort_field]
-    url: "https://api.tzkt.io/v1/tokens/balances?account={wallet}&balance.gt=0&token.metadata.artifactUri.null=false&limit=12&sort.{sort_dir}={sort_field}&select=token.contract%20as%20ct,token.tokenId%20as%20id,token.standard%20as%20std,token.metadata.name%20as%20n,token.metadata.creators%20as%20cr,token.metadata.formats%20as%20f,lastTime%20as%20t,transfersCount%20as%20tx"
+    url: "https://api.tzkt.io/v1/tokens/balances?account={wallet}&balance.gt=0&token.metadata.artifactUri.null=false&limit=12&sort.{sort_dir}={sort_field}&select=token.contract%20as%20ct,token.tokenId%20as%20id,token.standard%20as%20std,token.metadata.name%20as%20n,token.metadata.symbol%20as%20sym,token.metadata.creators%20as%20cr,token.metadata.formats%20as%20f,lastTime%20as%20t,transfersCount%20as%20tx"
     every: 10m
     map:
       items: "$[*]"
@@ -81,11 +81,11 @@ fetch:
         id: id
         std: std
         n: n
+        sym: sym
         cr: "cr[0]"
         m0: "f[0].mimeType"
         d0: "f[0].dimensions.value"
         s0: "f[0].fileSize"
-        m1: "f[1].mimeType"
         t: { path: t, as: epoch }
         tx: { path: tx, as: number }
 

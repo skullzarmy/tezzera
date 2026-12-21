@@ -78,6 +78,7 @@ pictures:
   "https://assets.objkt.media/file/assets-003/KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton/901003/thumb288": preview/signal_horizon.jpg
   "https://assets.objkt.media/file/assets-003/KT1XaCf6gkjFnKg3QmPfn6gep53moMvjkj1E/402011/thumb400": preview/prism_monolith.jpg
   "https://assets.objkt.media/file/assets-003/KT1XaCf6gkjFnKg3QmPfn6gep53moMvjkj1E/402011/thumb288": preview/prism_monolith.jpg
+  "https://aleatory.art/api/thumb/KT1XaCf6gkjFnKg3QmPfn6gep53moMvjkj1E/402012": preview/drift_study.jpg
   "https://assets.objkt.media/file/assets-003/KT1XaCf6gkjFnKg3QmPfn6gep53moMvjkj1E/402012/thumb400": preview/drift_study.jpg
   "https://assets.objkt.media/file/assets-003/KT1XaCf6gkjFnKg3QmPfn6gep53moMvjkj1E/402012/thumb288": preview/drift_study.jpg
   "https://assets.objkt.media/file/assets-003/KT1KSzDVd9qEGxY1puyMbsmz2uJCkQnFi8gk/55/thumb400": preview/amber_echo.jpg
@@ -122,14 +123,12 @@ answers:
         - { uri: "ipfs://bafybeiprismthumb", mimeType: "image/jpeg", dimensions: { unit: "px", value: "420x560" }, fileSize: "52100" }
       t: "{now-3d}"
       tx: 64
-    - ct: { address: "KT1XaCf6gkjFnKg3QmPfn6gep53moMvjkj1E", alias: "Studio Editions" }
+    - ct: { address: "KT1XaCf6gkjFnKg3QmPfn6gep53moMvjkj1E", alias: null }
       id: "402012"
       std: "fa2"
-      n: "Drift Study"
+      n: "Drift Study #12"
+      sym: "ALEA"
       cr: ["tz1bMujByWWWTWPVwss5f9bjJ9i75oXS9a6Q"]
-      f:
-        - { uri: "ipfs://bafybeidriftstudy", mimeType: "application/x-directory", dimensions: { unit: "px", value: "1024x1024" }, fileSize: "215040" }
-        - { uri: "ipfs://bafybeidriftthumb", mimeType: "image/png", dimensions: { unit: "px", value: "480x480" }, fileSize: "96200" }
       t: "{now-4d}"
       tx: 51
     - ct: { address: "KT1KSzDVd9qEGxY1puyMbsmz2uJCkQnFi8gk", alias: "Horizon Prints" }

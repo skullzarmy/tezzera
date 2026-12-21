@@ -30,7 +30,7 @@
           <img class="brand-logo" src="./logo.svg" alt="" width="30" height="30" aria-hidden="true">
           <span class="brand-name">Tezzera</span>
         </a>
-        <span class="version-pill">v0.2.0</span>
+        <span class="version-pill">v0.3.0</span>
       </div>
       <nav class="site-nav" aria-label="Primary">
         <button
@@ -72,7 +72,7 @@
             <a class="btn btn-secondary" href="https://github.com/skullzarmy/tezzera" target="_blank" rel="noopener noreferrer">View Source</a>
           </div>
           <p class="hero-meta">
-            Zero companion integration required · Read-only TzKT + hack.tez + Objkt CDN · MIT Licensed
+            Zero companion integration required · Read-only TzKT + hack.tez + aleatory.art + Objkt CDN · MIT Licensed
           </p>
         </div>
 
@@ -234,6 +234,10 @@
             <p>Modeled on <code>hack.tez</code>, creator wallets resolve to their <code>.tez</code> reverse record, primary <code>.hack.tez</code> domain, or TzKT ecosystem alias with zero-flicker text updates.</p>
           </article>
           <article class="feature-card">
+            <h3>Native Aleatory Support</h3>
+            <p>Detects <code>ALEATORY-001</code> (<code>ALEA</code>) tokens, classifies canonical captures as stills, shows generator collection names, and fetches <code>aleatory.art/api/thumb</code> with automatic Objkt CDN fallback.</p>
+          </article>
+          <article class="feature-card">
             <h3>No-Picture Board Ready</h3>
             <p>On smaller displays without picture memory (such as the 2.8-inch CYD), tiles render a crisp editorial metadata placard instead of a blank box.</p>
           </article>
@@ -292,10 +296,11 @@
         <div>
           <h2>Privacy &amp; verification</h2>
           <p>
-            Tezzera performs read-only requests through the Tessera app to three public endpoints:
+            Tezzera performs read-only requests through the Tessera app to four public endpoints:
             <code>api.tzkt.io</code> (public wallet/contract FA token metadata, TZIP-21 formats, and fallback account aliases),
-            <code>hacktez.com</code> (read-only wallet-to-domain reverse resolution for <code>.tez</code> and <code>.hack.tez</code> names), and
-            <code>assets.objkt.media</code> (artwork thumbnail renditions). No API keys, private keys,
+            <code>hacktez.com</code> (read-only wallet-to-domain reverse resolution for <code>.tez</code> and <code>.hack.tez</code> names),
+            <code>aleatory.art</code> (direct thumbnails for Aleatory <code>ALEA</code> tokens), and
+            <code>assets.objkt.media</code> (artwork thumbnail renditions and Aleatory fallback). No API keys, private keys,
             wallet signatures, or Home Assistant entity states are ever sent.
           </p>
         </div>
