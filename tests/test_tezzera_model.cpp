@@ -370,6 +370,69 @@ static void test_aleatory_support() {
          "https://aleatory.art/api/thumb/KT1AgAnZBSaTueavJT3AbUqCz3YwqkXSUZvY/0");
 }
 
+static void test_clock_overlay_helpers() {
+  // Scrim parsing and day/night opacity
+  assert(parse_clock_scrim("none") == ClockScrim::NONE);
+  assert(parse_clock_scrim("LIGHT") == ClockScrim::LIGHT);
+  assert(parse_clock_scrim("medium") == ClockScrim::MEDIUM);
+  assert(parse_clock_scrim("Dark") == ClockScrim::DARK);
+  assert(parse_clock_scrim("unknown") == ClockScrim::MEDIUM);
+  assert(parse_clock_scrim(nullptr) == ClockScrim::MEDIUM);
+
+  assert(clock_scrim_opacity(ClockScrim::NONE, false) == 0);
+  assert(clock_scrim_opacity(ClockScrim::NONE, true) == 0);
+  assert(clock_scrim_opacity(ClockScrim::LIGHT, false) == 85);
+  assert(clock_scrim_opacity(ClockScrim::LIGHT, true) == 110);
+  assert(clock_scrim_opacity(ClockScrim::MEDIUM, false) == 130);
+  assert(clock_scrim_opacity(ClockScrim::MEDIUM, true) == 155);
+  assert(clock_scrim_opacity(ClockScrim::DARK, false) == 180);
+  assert(clock_scrim_opacity(ClockScrim::DARK, true) == 200);
+
+  // 24h / 12h clock splitting + optional seconds + clamping
+  ClockParts p1 = split_clock_text("14:05", 32, false);
+  assert(std::strcmp(p1.digits, "14:05") == 0);
+  assert(std::strcmp(p1.ampm, "") == 0);
+
+  ClockParts p2 = split_clock_text("14:05", 7, true);
+  assert(std::strcmp(p2.digits, "14:05:07") == 0);
+  assert(std::strcmp(p2.ampm, "") == 0);
+
+  ClockParts p3 = split_clock_text("2:05 PM", 45, false);
+  assert(std::strcmp(p3.digits, "2:05") == 0);
+  assert(std::strcmp(p3.ampm, "PM") == 0);
+
+  ClockParts p4 = split_clock_text(" 12:34 AM ", 99, true);
+  assert(std::strcmp(p4.digits, "12:34:59") == 0);
+  assert(std::strcmp(p4.ampm, "AM") == 0);
+
+  ClockParts p5 = split_clock_text("9:01 PM", -5, true);
+  assert(std::strcmp(p5.digits, "9:01:00") == 0);
+  assert(std::strcmp(p5.ampm, "PM") == 0);
+
+  ClockParts p6 = split_clock_text(nullptr, 10, true);
+  assert(p6.digits[0] == '\0' && p6.ampm[0] == '\0');
+  ClockParts p7 = split_clock_text("   ", 10, true);
+  assert(p7.digits[0] == '\0' && p7.ampm[0] == '\0');
+
+  // Relative age buckets and clock skew handling
+  assert(format_relative_age(1000, 0, "now") == "now");
+  assert(format_relative_age(1000, 1200, "now") == "now");
+  assert(format_relative_age(1000, 999, nullptr) == "just now");
+  assert(format_relative_age(1059, 1000, "") == "just now");
+  assert(format_relative_age(1060, 1000, "just now") == "1 min ago");
+  assert(format_relative_age(1300, 1000, "just now") == "5 min ago");
+  assert(format_relative_age(4600, 1000, "just now") == "1 h ago");
+  assert(format_relative_age(1000 + 86400U * 2U, 1000, "just now") == "2 d ago");
+
+  // Wallet sort params use lastTime on /v1/tokens/balances
+  const SortParams w_old = tzkt_wallet_sort_params(SortMethod::OLDEST);
+  assert(std::strcmp(w_old.dir, "asc") == 0 && std::strcmp(w_old.field, "lastTime") == 0);
+  const SortParams w_new = tzkt_wallet_sort_params(SortMethod::NEWEST);
+  assert(std::strcmp(w_new.dir, "desc") == 0 && std::strcmp(w_new.field, "lastTime") == 0);
+  const SortParams w_pop = tzkt_wallet_sort_params(SortMethod::POPULAR);
+  assert(std::strcmp(w_pop.dir, "desc") == 0 && std::strcmp(w_pop.field, "transfersCount") == 0);
+}
+
 int main() {
   test_classify_address();
   test_media_and_filters();
@@ -378,6 +441,7 @@ int main() {
   test_formatters_and_utf8();
   test_wallet_profile_normalization();
   test_aleatory_support();
+  test_clock_overlay_helpers();
   std::puts("test_tezzera_model: ALL PASSED");
   return 0;
 }

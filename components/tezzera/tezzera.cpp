@@ -158,7 +158,7 @@ static uint32_t send_contract_fetch(const tessera::Plugin *plugin, const char *c
 
 static uint32_t send_wallet_fetch(const tessera::Plugin *plugin, const char *wallet,
                                   SortMethod sort) {
-  const SortParams sp = tzkt_sort_params(sort);
+  const SortParams sp = tzkt_wallet_sort_params(sort);
   JsonDocument req;
   req["ask"] = "fetch:wallet_tokens";
   req["data"]["wallet"] = wallet;
@@ -971,13 +971,15 @@ class ArtworkDetailCard : public tessera::Card {
 };
 
 // ============================================================================
-// TezzeraGallerySaver: Full-glass dark standby art frame with Prev/Next taps
+// TezzeraArtSaver: Unified standby art frame & native digital clock face
 // ============================================================================
-class TezzeraGallerySaver : public tessera::Saver {
+class TezzeraArtSaver : public tessera::Saver {
  public:
-  explicit TezzeraGallerySaver(TezzeraPlugin *plugin) : plugin_(plugin) {}
+  static constexpr size_t kMaxClockRowItems = 4;
 
-  ~TezzeraGallerySaver() override {
+  explicit TezzeraArtSaver(TezzeraPlugin *plugin) : plugin_(plugin) {}
+
+  ~TezzeraArtSaver() override {
     plugin_->unsubscribe_profiles(this);
     plugin_->unsubscribe(this);
   }
@@ -985,11 +987,14 @@ class TezzeraGallerySaver : public tessera::Saver {
   void show(const tessera::SaverContext &c) override {
     width_ = c.width;
     height_ = c.height;
+    step_ = c.step;
+    night_ = c.night;
     has_pictures_ = ui::pictures();
     last_nonce_ = plugin_->advance_nonce();
     rng_state_ = mix_seed(esphome::millis() ^ 0xA5A55A5AU,
                           static_cast<uint32_t>(width_ * 17 + height_));
 
+    const bool is_clock_face = (step_ == tessera::SaverStep::CLOCK);
     read_source_options(c.options["wallets"].as<JsonArrayConst>(), AddressKind::WALLET,
                         wallets_, invalid_source_);
     read_source_options(c.options["contracts"].as<JsonArrayConst>(), AddressKind::CONTRACT,
@@ -997,36 +1002,76 @@ class TezzeraGallerySaver : public tessera::Saver {
     sort_ = parse_sort(c.options["sort"] | "random");
     interval_ = std::max(0, std::min(3600, c.options["interval"] | 90));
     filter_ = parse_media_filter(c.options["media"] | "all");
-    cover_ = std::string(c.options["fit"] | "contain") == "cover";
-    show_caption_ = c.options["caption"] | true;
+    cover_ = std::string(c.options["fit"] | (is_clock_face ? "cover" : "contain")) == "cover";
+    show_caption_ = c.options["caption"] | !is_clock_face;
     show_clock_ = c.options["clock"] | true;
+    show_date_ = c.options["clock_date"] | true;
+    show_seconds_ = c.options["clock_seconds"] | false;
+    scrim_ = parse_clock_scrim(c.options["clock_scrim"] | "medium");
 
-    plugin_->subscribe(this, &TezzeraGallerySaver::route_message);
-    plugin_->subscribe_profiles(this, &TezzeraGallerySaver::route_profile);
+    plugin_->subscribe(this, &TezzeraArtSaver::route_message);
+    plugin_->subscribe_profiles(this, &TezzeraArtSaver::route_profile);
 
     const int pad = ui::px(12);
     const int btn_size = std::max(ui::mm(10), ui::px(44));
     const int gap = ui::px(8);
 
+    // Layer 0: full-glass artwork behind scrim and overlays.
     if (has_pictures_) {
       place_ = ui::picture(c.parent, tessera::Placeholder::NONE);
       lv_obj_set_size(place_, width_, height_);
       lv_obj_set_pos(place_, 0, 0);
     }
 
+    // Layer 1 + 2: scrim background + standard digital clock overlay.
+    // Caption, nav buttons, and note live inside ui_root so they render crisply above the scrim.
+    lv_obj_t *ui_root = c.parent;
     if (show_clock_) {
-      const int ch = ui::line_height(Font::TITLE);
-      const int cw = ui::px(88);
-      clock_box_ = ui::block(c.parent, theme::CAMERA_PAGE);
-      lv_obj_set_size(clock_box_, cw, ch + ui::px(8));
-      lv_obj_set_pos(clock_box_, width_ - cw - pad, pad);
-      lv_obj_set_style_radius(clock_box_, ui::px(8), 0);
+      clock_layer_ = ui::block(c.parent, theme::CAMERA_PAGE);
+      lv_obj_set_size(clock_layer_, width_, height_);
+      lv_obj_set_pos(clock_layer_, 0, 0);
+      lv_obj_set_style_radius(clock_layer_, 0, 0);
+      lv_obj_set_style_bg_opa(clock_layer_, 0, 0);
+      lv_obj_remove_flag(clock_layer_, LV_OBJ_FLAG_CLICKABLE);
+      lv_obj_remove_flag(clock_layer_, LV_OBJ_FLAG_SCROLLABLE);
+      ui_root = clock_layer_;
 
-      clock_lbl_ = ui::label(clock_box_, Font::TITLE, theme::CAMERA_INK);
-      lv_obj_set_width(clock_lbl_, cw - ui::px(8));
-      lv_obj_set_style_text_align(clock_lbl_, LV_TEXT_ALIGN_CENTER, 0);
-      lv_obj_set_pos(clock_lbl_, ui::px(4), ui::px(4));
-      lv_obj_add_flag(clock_box_, LV_OBJ_FLAG_HIDDEN);
+      time_lbl_ = ui::label(clock_layer_, Font::HEADLINE, theme::CAMERA_INK);
+      lv_obj_set_style_text_align(time_lbl_, LV_TEXT_ALIGN_LEFT, 0);
+      lv_obj_add_flag(time_lbl_, LV_OBJ_FLAG_HIDDEN);
+
+      ampm_lbl_ = ui::label(clock_layer_, Font::BODY_LARGE, theme::CAMERA_INK);
+      lv_obj_set_style_text_opa(ampm_lbl_, 215, 0);
+      lv_obj_set_style_text_align(ampm_lbl_, LV_TEXT_ALIGN_LEFT, 0);
+      lv_obj_add_flag(ampm_lbl_, LV_OBJ_FLAG_HIDDEN);
+
+      if (show_date_) {
+        date_lbl_ = ui::label(clock_layer_, Font::HEADLINE, theme::CAMERA_INK);
+        lv_obj_set_style_text_opa(date_lbl_, 215, 0);
+        lv_obj_set_style_text_align(date_lbl_, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_add_flag(date_lbl_, LV_OBJ_FLAG_HIDDEN);
+      }
+
+      if (is_clock_face) {
+        for (size_t i = 0; i < kMaxClockRowItems; ++i) {
+          row_icon_[i] = ui::label(clock_layer_, Font::ICON_SMALL, theme::CAMERA_INK);
+          lv_obj_set_style_text_opa(row_icon_[i], 215, 0);
+          lv_obj_set_style_text_align(row_icon_[i], LV_TEXT_ALIGN_LEFT, 0);
+          lv_obj_add_flag(row_icon_[i], LV_OBJ_FLAG_HIDDEN);
+
+          row_text_[i] = ui::label(clock_layer_, Font::BODY, theme::CAMERA_INK);
+          lv_obj_set_style_text_opa(row_text_[i], 215, 0);
+          lv_obj_set_style_text_align(row_text_[i], LV_TEXT_ALIGN_LEFT, 0);
+          lv_obj_add_flag(row_text_[i], LV_OBJ_FLAG_HIDDEN);
+
+          if (i + 1 < kMaxClockRowItems) {
+            row_sep_[i] = ui::label(clock_layer_, Font::BODY, theme::CAMERA_INK);
+            lv_obj_set_style_text_opa(row_sep_[i], 190, 0);
+            lv_obj_set_style_text_align(row_sep_[i], LV_TEXT_ALIGN_LEFT, 0);
+            lv_obj_add_flag(row_sep_[i], LV_OBJ_FLAG_HIDDEN);
+          }
+        }
+      }
     }
 
     if (show_caption_) {
@@ -1034,7 +1079,7 @@ class TezzeraGallerySaver : public tessera::Saver {
       const int bh = ui::line_height(Font::BODY);
       const int cap_h = th + bh + ui::px(12);
       const int cap_w = std::max(1, width_ - pad * 3 - btn_size * 2 - gap);
-      cap_box_ = ui::block(c.parent, theme::CAMERA_PAGE);
+      cap_box_ = ui::block(ui_root, theme::CAMERA_PAGE);
       lv_obj_set_size(cap_box_, cap_w, cap_h);
       lv_obj_set_pos(cap_box_, pad, height_ - cap_h - pad);
       lv_obj_set_style_radius(cap_box_, ui::px(8), 0);
@@ -1050,23 +1095,49 @@ class TezzeraGallerySaver : public tessera::Saver {
     }
 
     // Large standby touch controls (>= 10mm) that navigate without waking the screen.
-    make_key(c.parent, 0, width_ - pad - btn_size * 2 - gap, height_ - pad - btn_size,
+    make_key(ui_root, 0, width_ - pad - btn_size * 2 - gap, height_ - pad - btn_size,
              btn_size, kIconChevronLeft);
-    make_key(c.parent, 1, width_ - pad - btn_size, height_ - pad - btn_size,
+    make_key(ui_root, 1, width_ - pad - btn_size, height_ - pad - btn_size,
              btn_size, kIconChevronRight);
 
-    note_ = ui::text(c.parent, Font::BODY, theme::CAMERA_INK);
+    note_ = ui::text(ui_root, Font::BODY, theme::CAMERA_INK);
     const int nw = std::max(1, width_ - pad * 2);
-    const int nh = ui::line_height(Font::BODY) * 2;
+    const int nh = show_clock_ ? ui::line_height(Font::BODY) : ui::line_height(Font::BODY) * 2;
     lv_obj_set_width(note_, nw);
     lv_obj_set_height(note_, nh);
     lv_obj_set_style_text_align(note_, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_pos(note_, pad, (height_ - nh) / 2);
+    lv_obj_set_pos(note_, pad, show_clock_ ? pad : (height_ - nh) / 2);
+    lv_obj_add_flag(note_, LV_OBJ_FLAG_HIDDEN);
 
     render();
   }
 
   void on_state(JsonObjectConst data) override {
+    if (step_ == tessera::SaverStep::CLOCK) {
+      copy_trimmed(temperature_, sizeof(temperature_), data["temperature"] | "");
+      row_count_ = 0;
+      if (data["items"].is<JsonArrayConst>()) {
+        for (JsonObjectConst item : data["items"].as<JsonArrayConst>()) {
+          if (row_count_ >= kMaxClockRowItems) break;
+          ClockRowItem &dst = row_items_[row_count_];
+          dst = ClockRowItem{};
+          dst.icon = item["icon"] | 0U;
+          copy_trimmed(dst.text, sizeof(dst.text), item["text"] | "");
+          dst.since = item["since"] | 0U;
+          if (dst.icon != 0U || dst.text[0] != '\0' || dst.since != 0U) {
+            ++row_count_;
+          }
+        }
+      }
+      if (!requested_once_) {
+        requested_once_ = true;
+        request_extra_sources();
+      }
+      update_clock(last_epoch_, true);
+      render();
+      return;
+    }
+
     wait_ = data["wait"] | "";
     if (data["items"].is<JsonArrayConst>()) {
       parse_artwork_array(data["items"].as<JsonArrayConst>(), wallet_items_);
@@ -1081,11 +1152,10 @@ class TezzeraGallerySaver : public tessera::Saver {
 
   void on_tick(uint32_t epoch) override {
     const uint32_t now = esphome::millis();
+    last_epoch_ = epoch;
 
-    if (show_clock_ && clock_box_ && clock_lbl_ && epoch > 0 && epoch / 60 != last_minute_) {
-      last_minute_ = epoch / 60;
-      ui::set_text(clock_lbl_, tessera::clock_text(epoch));
-      lv_obj_remove_flag(clock_box_, LV_OBJ_FLAG_HIDDEN);
+    if (show_clock_ && epoch > 0) {
+      update_clock(epoch, false);
     }
 
     const uint32_t nonce = plugin_->advance_nonce();
@@ -1114,7 +1184,8 @@ class TezzeraGallerySaver : public tessera::Saver {
     if (!place || place != place_ || deck_.empty()) return;
     if (state == tessera::PictureState::SHOWN) {
       img_failed_ = false;
-      if (note_) lv_obj_add_flag(note_, LV_OBJ_FLAG_HIDDEN);
+      update_scrim();
+      render_note();
       return;
     }
     const uint8_t next_attempt = static_cast<uint8_t>(rendition_attempt_ + 1);
@@ -1127,6 +1198,7 @@ class TezzeraGallerySaver : public tessera::Saver {
       return;
     }
     img_failed_ = true;
+    update_scrim();
     render_note();
   }
 
@@ -1143,17 +1215,287 @@ class TezzeraGallerySaver : public tessera::Saver {
 
  private:
   static void route_message(void *owner, JsonObjectConst msg) {
-    static_cast<TezzeraGallerySaver *>(owner)->handle_message(msg);
+    static_cast<TezzeraArtSaver *>(owner)->handle_message(msg);
   }
 
   static void route_profile(void *owner, const char *address) {
-    static_cast<TezzeraGallerySaver *>(owner)->on_profile_resolved(address);
+    static_cast<TezzeraArtSaver *>(owner)->on_profile_resolved(address);
   }
 
   void on_profile_resolved(const char *address) {
     if (!address || !meta_ || deck_.empty()) return;
     if (std::strcmp(deck_[index_].creator, address) == 0) {
       ui::set_text(meta_, subtitle_text(deck_[index_], plugin_));
+    }
+  }
+
+  void update_scrim() {
+    if (!clock_layer_) return;
+    const bool has_art = has_pictures_ && !deck_.empty() && !img_failed_;
+    const uint8_t opa = has_art ? clock_scrim_opacity(scrim_, night_) : 0;
+    lv_obj_set_style_bg_opa(clock_layer_, opa, 0);
+  }
+
+  void hide_row_widgets() {
+    for (size_t i = 0; i < kMaxClockRowItems; ++i) {
+      if (row_icon_[i]) lv_obj_add_flag(row_icon_[i], LV_OBJ_FLAG_HIDDEN);
+      if (row_text_[i]) lv_obj_add_flag(row_text_[i], LV_OBJ_FLAG_HIDDEN);
+      if (i + 1 < kMaxClockRowItems && row_sep_[i]) {
+        lv_obj_add_flag(row_sep_[i], LV_OBJ_FLAG_HIDDEN);
+      }
+    }
+  }
+
+  void update_clock(uint32_t epoch, bool force) {
+    if (!show_clock_ || !clock_layer_ || !time_lbl_ || epoch == 0) return;
+    const uint32_t bucket = show_seconds_ ? epoch : epoch / 60U;
+    if (!force && bucket == last_clock_bucket_) return;
+    last_clock_bucket_ = bucket;
+
+    const std::string raw_time = tessera::clock_text(epoch);
+    const tessera::LocalTime lt = tessera::local_time(epoch);
+    const ClockParts parts = split_clock_text(raw_time.c_str(), lt.second, show_seconds_);
+    if (!parts.digits[0]) return;
+
+    const std::string date_str = (show_date_ && date_lbl_) ? tessera::date_text(epoch) : std::string();
+    const bool large = ui::large();
+    const int margin = ui::px(large ? 24 : 10);
+    const int pad = ui::px(12);
+    const int btn_size = std::max(ui::mm(10), ui::px(44));
+    const int gap = ui::px(large ? 12 : 6);
+    const int space = std::max(ui::px(large ? 8 : 5), 6);
+    const bool show_nav = deck_.size() > 1;
+    const int nav_left = show_nav ? (width_ - pad - btn_size * 2 - ui::px(8)) : width_;
+    int bottom_bar_h = 0;
+    if (show_nav) bottom_bar_h = std::max(bottom_bar_h, pad + btn_size);
+    if (cap_box_ && !deck_.empty()) {
+      const int cap_h = ui::line_height(Font::TITLE) + ui::line_height(Font::BODY) + ui::px(12);
+      bottom_bar_h = std::max(bottom_bar_h, pad + cap_h);
+    }
+
+    // Reserve top strip if an invalid-source note is visible.
+    int top_reserved = margin;
+    if (note_ && !lv_obj_has_flag(note_, LV_OBJ_FLAG_HIDDEN)) {
+      top_reserved = std::max(top_reserved, pad + ui::line_height(Font::BODY) + gap);
+    }
+
+    // Build and lay out bottom entity/temperature row for the native clock face.
+    int row_h = 0;
+    int row_y = height_ - margin;
+    bool row_shown = false;
+    if (step_ == tessera::SaverStep::CLOCK && row_text_[0]) {
+      struct MeasuredItem {
+        std::string icon_utf8;
+        std::string text;
+        int icon_w = 0;
+        int text_w = 0;
+        int total_w = 0;
+      };
+      MeasuredItem items[kMaxClockRowItems];
+      size_t item_count = 0;
+      const char *ago_now = plugin_->text("ago_now");
+
+      if (row_count_ > 0) {
+        for (size_t i = 0; i < row_count_ && item_count < kMaxClockRowItems; ++i) {
+          const ClockRowItem &src = row_items_[i];
+          MeasuredItem &m = items[item_count];
+          if (src.since > 0) {
+            m.text = format_relative_age(epoch, src.since, ago_now);
+          } else {
+            m.text = src.text;
+          }
+          if (src.icon > 0) {
+            std::string g = ui::icon(src.icon);
+            if (!g.empty() && ui::covers(g, Font::ICON_SMALL)) {
+              m.icon_utf8 = g;
+            }
+          }
+          if (!m.icon_utf8.empty() || !m.text.empty()) ++item_count;
+        }
+      } else if (temperature_[0]) {
+        items[0].text = temperature_;
+        item_count = 1;
+      }
+
+      hide_row_widgets();
+      if (item_count > 0) {
+        const int max_row_w = std::max(1, width_ - 2 * margin);
+        const int icon_gap = std::max(ui::px(4), 4);
+        const int sep_pad = std::max(ui::px(6), 6);
+        const int icon_lh = ui::line_height(Font::ICON_SMALL);
+
+        static constexpr Font kRowFonts[] = {Font::HEADLINE, Font::BODY_LARGE, Font::BODY};
+        Font row_font = Font::BODY;
+        std::string sep_str = "\xC2\xB7";
+        int sep_w = 0;
+        size_t fit_count = 0;
+        int total_w = 0;
+
+        auto measure_row = [&](Font f, size_t n, std::string &out_sep, int &out_sep_w) {
+          out_sep = ui::covers("\xC2\xB7", f) ? "\xC2\xB7" : "|";
+          out_sep_w = ui::text_width(out_sep, f);
+          int sum = 0;
+          for (size_t i = 0; i < n; ++i) {
+            int iw = items[i].icon_utf8.empty() ? 0 : ui::text_width(items[i].icon_utf8, Font::ICON_SMALL);
+            int tw = items[i].text.empty() ? 0 : ui::text_width(items[i].text, f);
+            items[i].icon_w = iw;
+            items[i].text_w = tw;
+            int w = iw + tw + ((iw > 0 && tw > 0) ? icon_gap : 0);
+            items[i].total_w = w;
+            if (i > 0) sum += sep_pad * 2 + out_sep_w;
+            sum += w;
+          }
+          return sum;
+        };
+
+        for (size_t fi = 0; fi < sizeof(kRowFonts) / sizeof(kRowFonts[0]); ++fi) {
+          Font f = kRowFonts[fi];
+          std::string s;
+          int sw = 0;
+          int w = measure_row(f, item_count, s, sw);
+          if (w <= max_row_w) {
+            row_font = f;
+            sep_str = s;
+            sep_w = sw;
+            fit_count = item_count;
+            total_w = w;
+            break;
+          }
+        }
+        if (fit_count == 0) {
+          row_font = Font::BODY;
+          for (size_t n = item_count; n >= 1; --n) {
+            int w = measure_row(row_font, n, sep_str, sep_w);
+            if (w <= max_row_w || n == 1) {
+              fit_count = n;
+              total_w = std::min(w, max_row_w);
+              break;
+            }
+          }
+        }
+
+        const int text_lh = ui::line_height(row_font);
+        row_h = std::max(text_lh, icon_lh);
+        int x = std::max(margin, (width_ - total_w) / 2);
+        const bool collides_nav = show_nav && (x + total_w + gap > nav_left);
+        const bool lift_above_bar = (cap_box_ && !deck_.empty()) || collides_nav;
+        row_y = lift_above_bar ? (height_ - bottom_bar_h - gap - row_h) : (height_ - margin - row_h);
+        row_y = std::max(top_reserved, row_y);
+
+        for (size_t i = 0; i < fit_count; ++i) {
+          if (i > 0 && row_sep_[i - 1]) {
+            const int sx = x + sep_pad;
+            ui::set_font(row_sep_[i - 1], row_font);
+            ui::set_text(row_sep_[i - 1], sep_str);
+            lv_obj_set_width(row_sep_[i - 1], sep_w + 4);
+            lv_obj_set_pos(row_sep_[i - 1], sx, row_y + (row_h - text_lh) / 2);
+            lv_obj_remove_flag(row_sep_[i - 1], LV_OBJ_FLAG_HIDDEN);
+            x += sep_pad * 2 + sep_w;
+          }
+          if (items[i].icon_w > 0 && row_icon_[i]) {
+            ui::set_text(row_icon_[i], items[i].icon_utf8);
+            lv_obj_set_width(row_icon_[i], items[i].icon_w + 4);
+            lv_obj_set_pos(row_icon_[i], x, row_y + (row_h - icon_lh) / 2);
+            lv_obj_remove_flag(row_icon_[i], LV_OBJ_FLAG_HIDDEN);
+            x += items[i].icon_w + (items[i].text_w > 0 ? icon_gap : 0);
+          }
+          if (items[i].text_w > 0 && row_text_[i]) {
+            ui::set_font(row_text_[i], row_font);
+            ui::set_text(row_text_[i], items[i].text);
+            const int avail = std::max(1, width_ - margin - x);
+            lv_obj_set_width(row_text_[i], std::min(items[i].text_w + 4, avail));
+            lv_obj_set_pos(row_text_[i], x, row_y + (row_h - text_lh) / 2);
+            lv_obj_remove_flag(row_text_[i], LV_OBJ_FLAG_HIDDEN);
+            x += items[i].text_w;
+          }
+        }
+        row_shown = true;
+      }
+    }
+
+    int bottom_reserved = margin;
+    if (bottom_bar_h > 0) bottom_reserved = std::max(bottom_reserved, bottom_bar_h + gap);
+    if (row_shown) bottom_reserved = std::max(bottom_reserved, (height_ - row_y) + gap);
+
+    // Date font selection so localized date never clips.
+    Font date_font = Font::HEADLINE;
+    int date_h = 0;
+    if (!date_str.empty() && date_lbl_) {
+      static constexpr Font kDateFonts[] = {Font::HEADLINE, Font::BODY_LARGE, Font::BODY};
+      const int max_dw = std::max(1, width_ - 2 * margin);
+      date_font = Font::BODY;
+      for (size_t fi = 0; fi < sizeof(kDateFonts) / sizeof(kDateFonts[0]); ++fi) {
+        if (ui::text_width(date_str, kDateFonts[fi]) <= max_dw) {
+          date_font = kDateFonts[fi];
+          break;
+        }
+      }
+      date_h = ui::line_height(date_font);
+    }
+
+    // AM/PM sizing (12-hour format only).
+    const bool has_ampm = (parts.ampm[0] != '\0') && (ampm_lbl_ != nullptr);
+    const Font ampm_font = large ? Font::BODY_LARGE : Font::BODY;
+    const int ampm_w = has_ampm ? ui::text_width(parts.ampm, ampm_font) : 0;
+    const int ampm_h = has_ampm ? ui::line_height(ampm_font) : 0;
+
+    // Pick the largest covered digit font using worst-case sample width so digits stay steady.
+    // Over artwork, cap at DIGITS_LARGE so wide 10-inch displays keep clean breathing room
+    // around the art and tighten the date gap; on pure black fallback, allow DIGITS_PAGE.
+    const std::string sample_digits = show_seconds_ ? "00:00:00" : "00:00";
+    const int room_w = std::max(1, width_ - 2 * margin - (has_ampm ? space + ampm_w + 4 : 0));
+    const int avail_h = std::max(1, height_ - top_reserved - bottom_reserved);
+    const int max_digits_h = std::max(1, avail_h - (date_h > 0 ? gap + date_h : 0));
+    const bool over_art = has_pictures_ && !deck_.empty() && !img_failed_;
+
+    static constexpr Font kDigitFonts[] = {
+        Font::DIGITS_PAGE, Font::DIGITS_LARGE, Font::DIGITS, Font::VALUE, Font::HEADLINE};
+    const size_t first_digit_font = over_art ? 1 : 0;
+    Font digits_font = Font::HEADLINE;
+    for (size_t fi = first_digit_font; fi < sizeof(kDigitFonts) / sizeof(kDigitFonts[0]); ++fi) {
+      const Font f = kDigitFonts[fi];
+      if (!ui::covers(sample_digits, f) || !ui::covers(parts.digits, f)) continue;
+      if (ui::text_width(sample_digits, f) <= room_w && ui::line_height(f) <= max_digits_h) {
+        digits_font = f;
+        break;
+      }
+    }
+    const int digits_h = ui::line_height(digits_font);
+    const int time_w = ui::text_width(parts.digits, digits_font);
+    const int group_h = digits_h + (date_h > 0 ? gap + date_h : 0);
+    const int group_y = top_reserved + std::max(0, (avail_h - group_h) / 2);
+
+    const int row_total_w = time_w + (has_ampm ? space + ampm_w : 0);
+    const int time_x = std::max(margin, (width_ - row_total_w) / 2);
+
+    ui::set_font(time_lbl_, digits_font);
+    ui::set_text(time_lbl_, parts.digits);
+    lv_obj_set_width(time_lbl_, std::min(time_w + 4, std::max(1, width_ - time_x - margin)));
+    lv_obj_set_pos(time_lbl_, time_x, group_y);
+    lv_obj_remove_flag(time_lbl_, LV_OBJ_FLAG_HIDDEN);
+
+    if (has_ampm) {
+      const int ampm_x = time_x + time_w + space;
+      const int ampm_y = group_y + std::max(0, digits_h - ampm_h - digits_h / 8);
+      ui::set_font(ampm_lbl_, ampm_font);
+      ui::set_text(ampm_lbl_, parts.ampm);
+      lv_obj_set_width(ampm_lbl_, std::min(ampm_w + 4, std::max(1, width_ - ampm_x - margin)));
+      lv_obj_set_pos(ampm_lbl_, ampm_x, ampm_y);
+      lv_obj_remove_flag(ampm_lbl_, LV_OBJ_FLAG_HIDDEN);
+    } else if (ampm_lbl_) {
+      lv_obj_add_flag(ampm_lbl_, LV_OBJ_FLAG_HIDDEN);
+    }
+
+    if (date_lbl_) {
+      if (!date_str.empty()) {
+        ui::set_font(date_lbl_, date_font);
+        ui::set_text(date_lbl_, date_str);
+        lv_obj_set_width(date_lbl_, std::max(1, width_ - 2 * margin));
+        lv_obj_set_pos(date_lbl_, margin, group_y + digits_h + gap);
+        lv_obj_remove_flag(date_lbl_, LV_OBJ_FLAG_HIDDEN);
+      } else {
+        lv_obj_add_flag(date_lbl_, LV_OBJ_FLAG_HIDDEN);
+      }
     }
   }
 
@@ -1175,7 +1517,9 @@ class TezzeraGallerySaver : public tessera::Saver {
   }
 
   bool needs_wallet_sort_fetch() const {
-    return !wallets_.empty() && (sort_ == SortMethod::OLDEST || sort_ == SortMethod::POPULAR);
+    if (wallets_.empty()) return false;
+    if (step_ == tessera::SaverStep::CLOCK) return true;
+    return sort_ == SortMethod::OLDEST || sort_ == SortMethod::POPULAR;
   }
 
   void request_extra_sources() {
@@ -1275,6 +1619,32 @@ class TezzeraGallerySaver : public tessera::Saver {
   void render_note() {
     if (!note_) return;
     const bool has_valid = !wallets_.empty() || !contracts_.empty();
+    if (show_clock_) {
+      if (step_ == tessera::SaverStep::CLOCK) {
+        if (invalid_source_ && !has_valid) {
+          ui::set_text(note_, plugin_->text("invalid_source"));
+          lv_obj_remove_flag(note_, LV_OBJ_FLAG_HIDDEN);
+        } else {
+          lv_obj_add_flag(note_, LV_OBJ_FLAG_HIDDEN);
+        }
+        return;
+      }
+      if (!has_valid || deck_.empty()) {
+        const std::string msg =
+            status_line(plugin_, "", has_valid, invalid_source_, wait_,
+                        has_any_data_, deck_.size(), img_failed_);
+        if (!msg.empty()) {
+          ui::set_text(note_, msg);
+          lv_obj_remove_flag(note_, LV_OBJ_FLAG_HIDDEN);
+        } else {
+          lv_obj_add_flag(note_, LV_OBJ_FLAG_HIDDEN);
+        }
+      } else {
+        lv_obj_add_flag(note_, LV_OBJ_FLAG_HIDDEN);
+      }
+      return;
+    }
+
     const std::string msg =
         status_line(plugin_, "", has_valid, invalid_source_, wait_,
                     has_any_data_, deck_.size(), img_failed_);
@@ -1288,6 +1658,11 @@ class TezzeraGallerySaver : public tessera::Saver {
 
   void render() {
     const bool show_nav = deck_.size() > 1;
+    const bool nav_changed = (show_nav != last_show_nav_);
+    const bool empty_changed = (deck_.empty() != last_deck_empty_);
+    last_show_nav_ = show_nav;
+    last_deck_empty_ = deck_.empty();
+
     for (int i = 0; i < 2; ++i) {
       if (key_[i]) {
         if (show_nav) lv_obj_remove_flag(key_[i], LV_OBJ_FLAG_HIDDEN);
@@ -1295,10 +1670,15 @@ class TezzeraGallerySaver : public tessera::Saver {
       }
     }
 
+    update_scrim();
+
     if (deck_.empty()) {
       if (place_) ui::set_picture(place_, "", cover_ ? tessera::Fit::COVER : tessera::Fit::CONTAIN);
       if (cap_box_) lv_obj_add_flag(cap_box_, LV_OBJ_FLAG_HIDDEN);
       render_note();
+      if (show_clock_ && last_epoch_ > 0 && (nav_changed || empty_changed)) {
+        update_clock(last_epoch_, true);
+      }
       return;
     }
 
@@ -1314,24 +1694,30 @@ class TezzeraGallerySaver : public tessera::Saver {
       if (title_) ui::set_text(title_, art.title[0] ? std::string(art.title) : plugin_->text("untitled"));
       if (meta_) ui::set_text(meta_, subtitle_text(art, plugin_));
     }
-    if (img_failed_) {
-      render_note();
-    } else if (note_) {
-      lv_obj_add_flag(note_, LV_OBJ_FLAG_HIDDEN);
+    render_note();
+    if (show_clock_ && last_epoch_ > 0 && (nav_changed || empty_changed)) {
+      update_clock(last_epoch_, true);
     }
   }
 
   TezzeraPlugin *plugin_ = nullptr;
+  tessera::SaverStep step_ = tessera::SaverStep::OWN;
   int width_ = 0;
   int height_ = 0;
+  bool night_ = false;
   bool has_pictures_ = false;
   bool cover_ = false;
   bool show_caption_ = true;
   bool show_clock_ = true;
+  bool show_date_ = true;
+  bool show_seconds_ = false;
   bool invalid_source_ = false;
   bool requested_once_ = false;
   bool has_any_data_ = false;
   bool img_failed_ = false;
+  bool last_show_nav_ = false;
+  bool last_deck_empty_ = true;
+  ClockScrim scrim_ = ClockScrim::MEDIUM;
   SortMethod sort_ = SortMethod::RANDOM;
   MediaFilter filter_ = MediaFilter::ALL;
   int interval_ = 90;
@@ -1339,12 +1725,16 @@ class TezzeraGallerySaver : public tessera::Saver {
   uint8_t rendition_attempt_ = 0;
   uint32_t rng_state_ = 0xA5A55A5AU;
   uint32_t last_nonce_ = 0;
-  uint32_t last_minute_ = 0;
+  uint32_t last_epoch_ = 0;
+  uint32_t last_clock_bucket_ = 0xFFFFFFFFU;
   uint32_t last_advance_ms_ = 0;
   uint32_t last_fetch_ms_ = 0;
   uint32_t fetch_gen_ = 0;
   uint32_t contract_gen_ = 0;
   uint32_t sorted_wallet_gen_ = 0;
+  char temperature_[24] = {};
+  ClockRowItem row_items_[kMaxClockRowItems] = {};
+  size_t row_count_ = 0;
   int kx_[2] = {};
   int ky_[2] = {};
   int ks_[2] = {};
@@ -1359,8 +1749,13 @@ class TezzeraGallerySaver : public tessera::Saver {
   tessera::List<Artwork> deck_;
 
   lv_obj_t *place_ = nullptr;
-  lv_obj_t *clock_box_ = nullptr;
-  lv_obj_t *clock_lbl_ = nullptr;
+  lv_obj_t *clock_layer_ = nullptr;
+  lv_obj_t *time_lbl_ = nullptr;
+  lv_obj_t *ampm_lbl_ = nullptr;
+  lv_obj_t *date_lbl_ = nullptr;
+  lv_obj_t *row_icon_[kMaxClockRowItems] = {};
+  lv_obj_t *row_text_[kMaxClockRowItems] = {};
+  lv_obj_t *row_sep_[kMaxClockRowItems - 1] = {};
   lv_obj_t *cap_box_ = nullptr;
   lv_obj_t *title_ = nullptr;
   lv_obj_t *meta_ = nullptr;
@@ -1379,7 +1774,8 @@ void TezzeraPlugin::setup() {
 #endif
   add_tile("art", [this]() { return new TezzeraArtTile(this); });
   add_card("artwork", [this]() { return new ArtworkDetailCard(this); }, true);
-  add_saver("gallery", tessera::SaverStep::OWN, [this]() { return new TezzeraGallerySaver(this); });
+  add_saver("gallery", tessera::SaverStep::OWN, [this]() { return new TezzeraArtSaver(this); });
+  add_saver("clock", tessera::SaverStep::CLOCK, [this]() { return new TezzeraArtSaver(this); });
 }
 
 bool TezzeraPlugin::paused() const {

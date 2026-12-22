@@ -9,7 +9,8 @@ Display Tezos FA2 and FA1.2 artwork from your wallets or favorite contracts on a
 
 - **Tezos Art tile** (`1x1` up to `4x4`, or the full page): cycles through artworks from one or more wallet addresses (`tz1`, `tz2`, `tz3`, `tz4`) and/or collection contracts (`KT1`) on the same tile.
 - **Artwork Details card**: tap a tile to inspect the full uncropped artwork alongside its resolved artist name, FA standard, media type, TZIP-21 dimensions, file size, token ID, contract, and transfer count, with **Prev**, **Shuffle**, and **Next** controls.
-- **Tezos Gallery screensaver**: dark full-glass standby frame with optional clock, caption, and touch-safe **Prev**/**Next** controls that advance art without waking the screen.
+- **Tezos Art Clock (native Clock face)**: selectable directly under **Settings > Screensaver > Clock > Face**, inheriting all of Tessera's built-in Clock drawer options (outside temperature and up to 4 Home Assistant entities in the bottom row, 12h/24h format with baseline-aligned AM/PM, and localized date) overlaid on rotating Tezos art.
+- **Tezos Gallery screensaver**: dark full-glass standby frame with the same full digital clock overlay (toggle on/off, **Show date**, **Show seconds**, and **Backdrop dimming**), optional artwork caption, and touch-safe **Prev**/**Next** controls that advance art without waking the screen.
 - **Automatic artist identity resolution**: modeled on `hack.tez`, resolves creator wallet addresses to their `.tez` reverse record, primary `.hack.tez` domain, or TzKT ecosystem alias before falling back to a shortened address.
 - **Native Aleatory (`ALEATORY-001`) support**: detects `ALEA` tokens, classifies canonical captures as stills (included under **Stills only**), derives generator collection names, labels them `Aleatory`, and prefers `https://aleatory.art/api/thumb/{contract}/{tokenId}` with automatic fallback to `assets.objkt.media`.
 - **No-picture boards**: on smaller boards without picture memory (such as the 2.8-inch CYD), tiles cleanly show an editorial metadata placard instead of a blank card.
@@ -27,7 +28,7 @@ Display Tezos FA2 and FA1.2 artwork from your wallets or favorite contracts on a
 5. Open **Layout**, add the **Tezos Art** tile, and pick any size from `1x1` to **Full page**.
 6. In the tile inspector, add one or more Tezos **Wallet addresses** (`tz1`/`tz2`/`tz3`/`tz4`) and/or **Contract addresses** (`KT1`).
 7. Choose your **Sort order** (`Newest`, `Oldest`, `Random`, `Popular`, or `Title`), **Rotation interval** (`0` to pause for manual browsing), and **Media filter**.
-8. Optional: open your screen's **Settings > Screensaver**, add **Tezos Gallery** from plugins, and configure its sources and standby clock.
+8. Optional: open your screen's **Settings > Screensaver**. For the full clock experience with your temperature sensor and Home Assistant entities over Tezos art, open **Clock > Face** and choose **Tezos Art Clock**. To run art first with an optional digital clock overlay and captions, add **Tezos Gallery** from plugins.
 9. Optional: open the ESPHome integration in Home Assistant to automate **Pause rotation** and **Next artwork**:
    [![Open your Home Assistant instance and show the ESPHome integration.](https://my.home-assistant.io/badges/integration.svg)](https://my.home-assistant.io/redirect/integration/?domain=esphome)
    [![Open your Home Assistant instance and show Automations.](https://my.home-assistant.io/badges/automations.svg)](https://my.home-assistant.io/redirect/automations/)
