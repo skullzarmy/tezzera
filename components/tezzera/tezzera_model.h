@@ -423,8 +423,13 @@ inline ClockParts split_clock_text(const char *clock_text, int second, bool show
   }
 
   if (show_seconds && time_buf[0]) {
-    const int sec = std::max(0, std::min(59, second));
-    std::snprintf(out.digits, sizeof(out.digits), "%s:%02d", time_buf, sec);
+    const unsigned sec = static_cast<unsigned>(std::max(0, std::min(59, second)));
+    const size_t n = std::min(std::strlen(time_buf), sizeof(out.digits) - 4);
+    std::memcpy(out.digits, time_buf, n);
+    out.digits[n] = ':';
+    out.digits[n + 1] = static_cast<char>('0' + (sec / 10U));
+    out.digits[n + 2] = static_cast<char>('0' + (sec % 10U));
+    out.digits[n + 3] = '\0';
   } else {
     copy_utf8(out.digits, sizeof(out.digits), time_buf);
   }
