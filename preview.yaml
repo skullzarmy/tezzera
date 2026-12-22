@@ -58,6 +58,26 @@ cards:
   - { card: artwork }
 
 savers:
+  - saver: clock
+    name: Tezos Art Clock
+    data:
+      temperature: "21°"
+      items:
+        - { icon: 984471, text: "21°" }
+        - { icon: 983870, text: "Locked" }
+        - { icon: 984464, text: "", since: "{epoch-5m}" }
+    options:
+      wallets: ["tz1burnburnburnburnburnburnburjAYjjX"]
+      sort: random
+      interval: 90
+      media: all
+      fit: cover
+      caption: false
+      clock: true
+      clock_date: true
+      clock_seconds: false
+      clock_scrim: medium
+
   - saver: gallery
     name: Tezos Gallery
     options:
@@ -68,6 +88,9 @@ savers:
       fit: contain
       caption: true
       clock: true
+      clock_date: true
+      clock_seconds: false
+      clock_scrim: medium
 
 pictures:
   "https://assets.objkt.media/file/assets-003/KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton/901001/thumb400": preview/solar_meridian.jpg

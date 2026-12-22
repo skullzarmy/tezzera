@@ -42,6 +42,24 @@ enum class Rendition : uint8_t {
   ALEATORY_THUMB = 3,
 };
 
+enum class ClockScrim : uint8_t {
+  NONE = 0,
+  LIGHT = 1,
+  MEDIUM = 2,
+  DARK = 3,
+};
+
+struct ClockParts {
+  char digits[16] = {};
+  char ampm[8] = {};
+};
+
+struct ClockRowItem {
+  uint32_t icon = 0;
+  char text[32] = {};
+  uint32_t since = 0;
+};
+
 struct SortParams {
   const char *dir;
   const char *field;
@@ -348,6 +366,86 @@ inline SortParams tzkt_sort_params(SortMethod method) {
       return {"desc", "firstTime"};
   }
   return {"desc", "firstTime"};
+}
+
+inline SortParams tzkt_wallet_sort_params(SortMethod method) {
+  switch (method) {
+    case SortMethod::OLDEST:
+      return {"asc", "lastTime"};
+    case SortMethod::POPULAR:
+      return {"desc", "transfersCount"};
+    case SortMethod::NEWEST:
+    case SortMethod::RANDOM:
+    case SortMethod::TITLE:
+      return {"desc", "lastTime"};
+  }
+  return {"desc", "lastTime"};
+}
+
+inline ClockScrim parse_clock_scrim(const char *s) {
+  if (!s) return ClockScrim::MEDIUM;
+  if (ascii_casecmp(s, "none") == 0) return ClockScrim::NONE;
+  if (ascii_casecmp(s, "light") == 0) return ClockScrim::LIGHT;
+  if (ascii_casecmp(s, "dark") == 0) return ClockScrim::DARK;
+  return ClockScrim::MEDIUM;
+}
+
+inline uint8_t clock_scrim_opacity(ClockScrim scrim, bool night) {
+  switch (scrim) {
+    case ClockScrim::NONE:
+      return 0;
+    case ClockScrim::LIGHT:
+      return night ? 110 : 85;
+    case ClockScrim::MEDIUM:
+      return night ? 155 : 130;
+    case ClockScrim::DARK:
+      return night ? 200 : 180;
+  }
+  return night ? 155 : 130;
+}
+
+inline ClockParts split_clock_text(const char *clock_text, int second, bool show_seconds) {
+  ClockParts out;
+  if (!clock_text || !clock_text[0]) return out;
+  while (*clock_text && std::isspace(static_cast<unsigned char>(*clock_text))) ++clock_text;
+  if (!*clock_text) return out;
+
+  const char *sp = std::strchr(clock_text, ' ');
+  char time_buf[16] = {};
+  if (sp) {
+    size_t len = static_cast<size_t>(sp - clock_text);
+    if (len >= sizeof(time_buf)) len = sizeof(time_buf) - 1;
+    std::memcpy(time_buf, clock_text, len);
+    time_buf[len] = '\0';
+    copy_trimmed(out.ampm, sizeof(out.ampm), sp + 1);
+  } else {
+    copy_trimmed(time_buf, sizeof(time_buf), clock_text);
+  }
+
+  if (show_seconds && time_buf[0]) {
+    const int sec = std::max(0, std::min(59, second));
+    std::snprintf(out.digits, sizeof(out.digits), "%s:%02d", time_buf, sec);
+  } else {
+    copy_utf8(out.digits, sizeof(out.digits), time_buf);
+  }
+  return out;
+}
+
+inline std::string format_relative_age(uint32_t now_epoch, uint32_t since_epoch,
+                                       const char *now_label) {
+  const char *fallback_now = (now_label && now_label[0]) ? now_label : "just now";
+  if (since_epoch == 0 || now_epoch <= since_epoch) return std::string(fallback_now);
+  const uint32_t diff = now_epoch - since_epoch;
+  if (diff < 60U) return std::string(fallback_now);
+  char buf[24];
+  if (diff < 3600U) {
+    std::snprintf(buf, sizeof(buf), "%u min ago", static_cast<unsigned>(diff / 60U));
+  } else if (diff < 86400U) {
+    std::snprintf(buf, sizeof(buf), "%u h ago", static_cast<unsigned>(diff / 3600U));
+  } else {
+    std::snprintf(buf, sizeof(buf), "%u d ago", static_cast<unsigned>(diff / 86400U));
+  }
+  return std::string(buf);
 }
 
 inline uint32_t xorshift32(uint32_t &state) {

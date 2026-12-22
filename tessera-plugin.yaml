@@ -1,5 +1,5 @@
 id: tezzera
-version: 0.3.0
+version: 0.4.0
 api: "0.31"
 icon: palette
 maintainer: skullzarmy
@@ -172,7 +172,7 @@ savers:
     name: saver_name
     icon: palette
     step: own
-    memory: 1800
+    memory: 2200
     pictures: 1
     taps: true
     data: wallet_feed
@@ -212,3 +212,72 @@ savers:
           - { value: contain, label: fit_contain }
       - { id: caption, kind: toggle, default: true, label: opt_caption, hint: opt_caption_hint }
       - { id: clock, kind: toggle, default: true, label: opt_clock, hint: opt_clock_hint }
+      - { id: clock_date, kind: toggle, group: group_clock, default: true, label: opt_clock_date, hint: opt_clock_date_hint }
+      - { id: clock_seconds, kind: toggle, group: group_clock, default: false, label: opt_clock_seconds, hint: opt_clock_seconds_hint }
+      - id: clock_scrim
+        kind: choice
+        group: group_clock
+        label: opt_clock_scrim
+        hint: opt_clock_scrim_hint
+        default: medium
+        choices:
+          - { value: none, label: scrim_none }
+          - { value: light, label: scrim_light }
+          - { value: medium, label: scrim_medium }
+          - { value: dark, label: scrim_dark }
+
+  - id: clock
+    name: saver_clock_name
+    icon: clock-outline
+    step: clock
+    memory: 2200
+    pictures: 1
+    taps: true
+    example: saver_clock_example
+    options:
+      - { id: wallets, kind: text, multiple: 8, label: opt_wallets, hint: opt_wallets_hint, default: [] }
+      - { id: contracts, kind: text, multiple: 8, label: opt_contracts, hint: opt_contracts_hint, default: [] }
+      - id: sort
+        kind: choice
+        label: opt_sort
+        hint: opt_sort_hint
+        default: random
+        choices:
+          - { value: newest, label: sort_newest }
+          - { value: oldest, label: sort_oldest }
+          - { value: random, label: sort_random }
+          - { value: popular, label: sort_popular }
+          - { value: title, label: sort_title }
+      - { id: interval, kind: number, min: 0, max: 3600, step: 10, unit: s, default: 90, label: opt_interval, hint: opt_interval_hint }
+      - id: media
+        kind: choice
+        label: opt_media
+        hint: opt_media_hint
+        default: all
+        choices:
+          - { value: all, label: media_all }
+          - { value: stills_gifs, label: media_stills_gifs }
+          - { value: stills_only, label: media_stills_only }
+      - id: fit
+        kind: choice
+        label: opt_fit
+        hint: opt_fit_hint
+        default: cover
+        choices:
+          - { value: cover, label: fit_cover }
+          - { value: contain, label: fit_contain }
+      - { id: caption, kind: toggle, default: false, label: opt_caption, hint: opt_caption_hint }
+      - { id: clock, kind: toggle, default: true, label: opt_clock, hint: opt_clock_hint }
+      - { id: clock_date, kind: toggle, group: group_clock, default: true, label: opt_clock_date, hint: opt_clock_date_hint }
+      - { id: clock_seconds, kind: toggle, group: group_clock, default: false, label: opt_clock_seconds, hint: opt_clock_seconds_hint }
+      - id: clock_scrim
+        kind: choice
+        group: group_clock
+        label: opt_clock_scrim
+        hint: opt_clock_scrim_hint
+        default: medium
+        choices:
+          - { value: none, label: scrim_none }
+          - { value: light, label: scrim_light }
+          - { value: medium, label: scrim_medium }
+          - { value: dark, label: scrim_dark }

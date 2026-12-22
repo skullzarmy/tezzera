@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0 - 2026-12-21
+- Added **Tezos Art Clock** (`step: clock`), a native Tessera Clock face selectable under **Settings > Screensaver > Clock > Face** that preserves all built-in Clock drawer options (outside temperature and up to 4 Home Assistant entities in the bottom row, 12h/24h format with baseline-aligned AM/PM, and localized date) overlaid on rotating Tezos art.
+- Upgraded **Tezos Gallery** (`step: own`) from the compact top-right corner timestamp to the full standard digital clock overlay with a toggle on/off plus **Show date**, **Show seconds**, and **Backdrop dimming** (`None`, `Light`, `Medium`, `Dark`, with automatic night boost).
+- Updated on-demand `wallet_tokens` fetches to sort by `lastTime` to match `wallet_feed` ordering on `/v1/tokens/balances`.
+- Added pure C++ clock overlay helpers (`ClockScrim`, `split_clock_text`, `format_relative_age`, `tzkt_wallet_sort_params`) and ASan/UBSan unit tests.
+
 ## 0.3.0 - 2026-12-20
 - Added native **Aleatory (`ALEATORY-001`)** support: detects `symbol: "ALEA"` tokens, classifies their canonical captures as `Still` (so they appear under **Stills only**), defaults dimensions to `1000×1000` when `formats[]` is omitted, derives generator collection names from `[Collection] #[n]` titles, and displays the `Aleatory` badge.
 - Added `aleatory.art` direct thumbnail preference (`https://aleatory.art/api/thumb/{contract}/{tokenId}`) with automatic 3-tier fallback to `assets.objkt.media` (`thumb400` / `thumb288`).

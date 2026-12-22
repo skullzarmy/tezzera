@@ -30,7 +30,8 @@
     "detail_title": "Tezos Artwork",
     "transfers": "{n} transfers",
     "transfers_one": "1 transfer",
-    "source_count": "{n} sources"
+    "source_count": "{n} sources",
+    "ago_now": "just now"
   },
   "app": {
     "name": "Tezzera",
@@ -39,7 +40,9 @@
     "tile_example": "Curated FA2 and FA1.2 art frame",
     "card_name": "Artwork Details",
     "saver_name": "Tezos Gallery",
-    "saver_example": "Full-screen Tezos art in standby",
+    "saver_example": "Full-screen Tezos art with optional digital clock overlay",
+    "saver_clock_name": "Tezos Art Clock",
+    "saver_clock_example": "Standard digital clock with temperature and entities over Tezos art",
     "setting_pause": "Pause rotation",
     "setting_pause_hint": "Temporarily hold all Tezzera tiles and screensavers on the current artwork.",
     "setting_next": "Next artwork",
@@ -73,7 +76,18 @@
     "opt_transition_hint": "Slide smoothly between artworks or cut instantly.",
     "transition_slide": "Slide",
     "transition_none": "None",
-    "opt_clock": "Show clock",
-    "opt_clock_hint": "Show the current time in the top-right corner during standby."
+    "opt_clock": "Show digital clock",
+    "opt_clock_hint": "Overlay Tessera's full digital clock (12h/24h, date, and optional seconds) over the artwork. For outside temperature and Home Assistant entities, pick Tezos Art Clock under Clock -> Face.",
+    "group_clock": "Clock overlay options",
+    "opt_clock_date": "Show date",
+    "opt_clock_date_hint": "Show the localized date underneath the digital clock time.",
+    "opt_clock_seconds": "Show seconds",
+    "opt_clock_seconds_hint": "Include live seconds on the digital clock (updates every second on lit screens).",
+    "opt_clock_scrim": "Backdrop dimming",
+    "opt_clock_scrim_hint": "Darken the artwork behind the digital clock for bedside readability.",
+    "scrim_none": "None",
+    "scrim_light": "Light",
+    "scrim_medium": "Medium",
+    "scrim_dark": "Dark"
   }
 }
