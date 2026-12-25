@@ -21,9 +21,13 @@ static constexpr uint32_t kIconAlert = 0xF05D6;
 static constexpr uint32_t kIconSkipNext = 0xF04AD;
 static constexpr uint32_t kRefreshMs = 10U * 60U * 1000U;
 static constexpr uint32_t kProfileTtlMs = 60U * 60U * 1000U;
-static constexpr size_t kMaxProfileCache = 32;
+static constexpr uint32_t kProfileReqTimeoutMs = 15U * 1000U;
 static constexpr size_t kMaxInFlightProfiles = 4;
-static constexpr size_t kMaxDeckItems = 48;
+
+static bool has_psram_memory() {
+  const auto &caps = hw::caps();
+  return ui::pictures() && (caps.psram_bytes > 0 || caps.internal_bytes == 0);
+}
 
 struct SourceAddr {
   char value[44] = {};
@@ -36,7 +40,7 @@ struct PendingTag {
   char source[44] = {};
 };
 
-static bool parse_artwork_item(JsonObjectConst obj, Artwork &out) {
+static bool parse_artwork_item(JsonObjectConst obj, ArtworkOrigin origin, Artwork &out) {
   out = Artwork{};
   copy_trimmed(out.contract, sizeof(out.contract), obj["c"] | "");
   copy_trimmed(out.token_id, sizeof(out.token_id), obj["id"] | "");
@@ -45,11 +49,15 @@ static bool parse_artwork_item(JsonObjectConst obj, Artwork &out) {
   copy_trimmed(out.contract_alias, sizeof(out.contract_alias), obj["ca"] | "");
   copy_trimmed(out.standard, sizeof(out.standard), obj["std"] | "");
   copy_trimmed(out.title, sizeof(out.title), obj["n"] | "");
-  copy_trimmed(out.symbol, sizeof(out.symbol), obj["sym"] | "");
-  out.is_aleatory = is_aleatory_symbol(out.symbol);
   copy_trimmed(out.creator, sizeof(out.creator), obj["cr"] | "");
-  copy_trimmed(out.primary_mime, sizeof(out.primary_mime), obj["m0"] | "");
-  copy_trimmed(out.secondary_mime, sizeof(out.secondary_mime), obj["m1"] | "");
+
+  char symbol[16] = {};
+  char primary_mime[36] = {};
+  char secondary_mime[36] = {};
+  copy_trimmed(symbol, sizeof(symbol), obj["sym"] | "");
+  copy_trimmed(primary_mime, sizeof(primary_mime), obj["m0"] | "");
+  copy_trimmed(secondary_mime, sizeof(secondary_mime), obj["m1"] | "");
+  out.is_aleatory = is_aleatory_symbol(symbol);
 
   const char *dim = obj["d0"] | "";
   parse_dimensions(dim, out.width, out.height);
@@ -63,7 +71,8 @@ static bool parse_artwork_item(JsonObjectConst obj, Artwork &out) {
 
   out.timestamp = obj["t"] | 0U;
   out.transfers = static_cast<uint32_t>(std::max(0, obj["tx"] | 0));
-  out.media_kind = classify_media(out.primary_mime, out.secondary_mime, out.symbol);
+  out.media_kind = classify_media(primary_mime, secondary_mime, symbol);
+  out.origin = origin;
   if (out.is_aleatory && out.width == 0 && out.height == 0) {
     out.width = 1000;
     out.height = 1000;
@@ -71,14 +80,39 @@ static bool parse_artwork_item(JsonObjectConst obj, Artwork &out) {
   return true;
 }
 
-static void parse_artwork_array(JsonArrayConst arr, tessera::List<Artwork> &dst) {
-  dst.clear();
-  for (JsonObjectConst obj : arr) {
-    Artwork art;
-    if (parse_artwork_item(obj, art)) {
-      dst.push_back(art);
+static void erase_by_origin(tessera::List<Artwork> &deck, ArtworkOrigin origin) {
+  for (size_t i = 0; i < deck.size();) {
+    if (deck[i].origin == origin) {
+      deck.erase(deck.begin() + static_cast<ptrdiff_t>(i));
+    } else {
+      ++i;
     }
   }
+}
+
+static bool merge_artwork_array(JsonArrayConst arr, ArtworkOrigin origin, MediaFilter filter,
+                                size_t max_items, tessera::List<Artwork> &deck, bool &saw_any) {
+  bool added = false;
+  saw_any = false;
+  for (JsonObjectConst obj : arr) {
+    Artwork art;
+    if (!parse_artwork_item(obj, origin, art)) continue;
+    saw_any = true;
+    if (!matches_filter(art, filter)) continue;
+    bool exists = false;
+    for (size_t j = 0; j < deck.size(); ++j) {
+      if (std::strcmp(deck[j].contract, art.contract) == 0 &&
+          std::strcmp(deck[j].token_id, art.token_id) == 0) {
+        exists = true;
+        break;
+      }
+    }
+    if (!exists && deck.size() < max_items) {
+      deck.push_back(art);
+      added = true;
+    }
+  }
+  return added;
 }
 
 static std::string artist_or_short(const Artwork &art, const TezzeraPlugin *plugin) {
@@ -95,19 +129,20 @@ static std::string subtitle_text(const Artwork &art, const TezzeraPlugin *plugin
   return out;
 }
 
-static void append_unique(tessera::List<Artwork> &dst, const tessera::List<Artwork> &src) {
-  for (size_t i = 0; i < src.size() && dst.size() < kMaxDeckItems; ++i) {
-    const Artwork &item = src[i];
-    bool exists = false;
-    for (size_t j = 0; j < dst.size(); ++j) {
-      if (std::strcmp(dst[j].contract, item.contract) == 0 &&
-          std::strcmp(dst[j].token_id, item.token_id) == 0) {
-        exists = true;
-        break;
-      }
-    }
-    if (!exists) dst.push_back(item);
+static std::string localized_relative_age(const tessera::Plugin *plugin, uint32_t now_epoch,
+                                            uint32_t since_epoch) {
+  const RelativeAge age = compute_relative_age(now_epoch, since_epoch);
+  switch (age.unit) {
+    case AgeUnit::NOW:
+      return plugin->text("ago_now");
+    case AgeUnit::MINUTES:
+      return tessera::format(plugin->text("ago_minutes"), static_cast<long>(age.value));
+    case AgeUnit::HOURS:
+      return tessera::format(plugin->text("ago_hours"), static_cast<long>(age.value));
+    case AgeUnit::DAYS:
+      return tessera::format(plugin->text("ago_days"), static_cast<long>(age.value));
   }
+  return plugin->text("ago_now");
 }
 
 static void sort_list(tessera::List<Artwork> &list, SortMethod sort, uint32_t &rng) {
@@ -181,20 +216,11 @@ static uint32_t send_alias_resolve(const tessera::Plugin *plugin, const char *ad
   return tessera::send(plugin, req.as<JsonObjectConst>());
 }
 
-static std::string status_line(const tessera::Plugin *plugin, const char *key,
-                               bool has_valid_sources, bool saw_invalid,
-                               const tessera::Text &wait, bool has_any_data,
-                               size_t filtered_count, bool img_failed) {
-  if (!has_valid_sources) {
-    return plugin->text(saw_invalid ? "invalid_source" : "empty_setup");
-  }
-  if (!has_any_data) {
-    if (wait == "failed") return plugin->text("failed");
-    if (wait == "not_filled" || wait == "asking" || wait.empty()) return plugin->text("loading");
-    return plugin->text("failed");
-  }
-  if (filtered_count == 0) return plugin->text("no_matches");
-  if (img_failed) return plugin->text("image_unavailable");
+static std::string status_line(const tessera::Plugin *plugin, bool has_valid_sources,
+                               bool saw_invalid, const char *wait, bool received_response,
+                               bool has_any_data, size_t filtered_count, bool img_failed) {
+  const char *key = status_message_key(has_valid_sources, saw_invalid, wait, received_response,
+                                       has_any_data, filtered_count, img_failed);
   if (key && key[0]) return plugin->text(key);
   return std::string();
 }
@@ -222,6 +248,7 @@ class TezzeraArtTile : public tessera::Tile {
     tile_index_ = c.tile;
     full_ = c.full;
     has_pictures_ = ui::pictures();
+    max_items_ = max_deck_items(has_psram_memory());
     last_nonce_ = plugin_->advance_nonce();
     rng_state_ = mix_seed(esphome::millis() ^ static_cast<uint32_t>(c.tile + 1),
                           static_cast<uint32_t>(width_ * 31 + height_));
@@ -327,8 +354,18 @@ class TezzeraArtTile : public tessera::Tile {
     stale_ = data["stale"] | false;
 
     if (data["items"].is<JsonArrayConst>()) {
-      parse_artwork_array(data["items"].as<JsonArrayConst>(), wallet_items_);
-      rebuild_deck(true);
+      if (wait_.empty()) received_wallet_feed_ = true;
+      if (!received_sorted_wallet_) {
+        char cur_contract[40] = {};
+        char cur_token[24] = {};
+        save_current(cur_contract, sizeof(cur_contract), cur_token, sizeof(cur_token));
+        erase_by_origin(deck_, ArtworkOrigin::WALLET_FEED);
+        bool saw_any = false;
+        merge_artwork_array(data["items"].as<JsonArrayConst>(), ArtworkOrigin::WALLET_FEED,
+                            filter_, max_items_, deck_, saw_any);
+        saw_wallet_items_ = saw_any;
+        finalize_deck(cur_contract, cur_token);
+      }
     }
 
     if (!requested_once_) {
@@ -507,56 +544,52 @@ class TezzeraArtTile : public tessera::Tile {
     const bool is_contract = tags_[found].is_contract;
     const bool ok = msg["ok"] | false;
     if (ok && msg["result"]["items"].is<JsonArrayConst>()) {
-      tessera::List<Artwork> batch;
-      parse_artwork_array(msg["result"]["items"].as<JsonArrayConst>(), batch);
+      char cur_contract[40] = {};
+      char cur_token[24] = {};
+      save_current(cur_contract, sizeof(cur_contract), cur_token, sizeof(cur_token));
+      bool saw_any = false;
       if (is_contract) {
         if (contract_gen_ != fetch_gen_) {
-          contract_items_.clear();
+          erase_by_origin(deck_, ArtworkOrigin::CONTRACT);
           contract_gen_ = fetch_gen_;
+          saw_contract_items_ = false;
         }
-        append_unique(contract_items_, batch);
+        merge_artwork_array(msg["result"]["items"].as<JsonArrayConst>(), ArtworkOrigin::CONTRACT,
+                            filter_, max_items_, deck_, saw_any);
+        if (saw_any) saw_contract_items_ = true;
+        received_contract_ = true;
       } else {
         if (sorted_wallet_gen_ != fetch_gen_) {
-          sorted_wallet_items_.clear();
+          erase_by_origin(deck_, ArtworkOrigin::WALLET_FEED);
+          erase_by_origin(deck_, ArtworkOrigin::SORTED_WALLET);
           sorted_wallet_gen_ = fetch_gen_;
+          saw_sorted_wallet_items_ = false;
         }
-        append_unique(sorted_wallet_items_, batch);
+        merge_artwork_array(msg["result"]["items"].as<JsonArrayConst>(),
+                            ArtworkOrigin::SORTED_WALLET, filter_, max_items_, deck_, saw_any);
+        if (saw_any) saw_sorted_wallet_items_ = true;
+        received_sorted_wallet_ = true;
       }
       extra_responded_ = true;
-      rebuild_deck(true);
+      finalize_deck(cur_contract, cur_token);
       render();
-    } else if (is_contract && !extra_responded_) {
+    } else if (!extra_responded_) {
       extra_failed_ = true;
       render();
     }
   }
 
-  void rebuild_deck(bool preserve_current) {
-    char cur_contract[40] = {};
-    char cur_token[32] = {};
-    if (preserve_current && index_ >= 0 && static_cast<size_t>(index_) < deck_.size()) {
-      copy_utf8(cur_contract, sizeof(cur_contract), deck_[index_].contract);
-      copy_utf8(cur_token, sizeof(cur_token), deck_[index_].token_id);
+  void save_current(char *contract_out, size_t csz, char *token_out, size_t tsz) const {
+    if (index_ >= 0 && static_cast<size_t>(index_) < deck_.size()) {
+      copy_utf8(contract_out, csz, deck_[index_].contract);
+      copy_utf8(token_out, tsz, deck_[index_].token_id);
     }
+  }
 
-    tessera::List<Artwork> merged;
-    if (!sorted_wallet_items_.empty()) {
-      append_unique(merged, sorted_wallet_items_);
-    } else {
-      append_unique(merged, wallet_items_);
-    }
-    append_unique(merged, contract_items_);
-
-    has_any_data_ = !merged.empty();
-    deck_.clear();
-    for (size_t i = 0; i < merged.size(); ++i) {
-      if (matches_filter(merged[i], filter_)) deck_.push_back(merged[i]);
-    }
-
+  void finalize_deck(const char *cur_contract, const char *cur_token) {
     sort_list(deck_, sort_, rng_state_);
-
     index_ = 0;
-    if (preserve_current && cur_contract[0]) {
+    if (cur_contract && cur_contract[0]) {
       for (size_t i = 0; i < deck_.size(); ++i) {
         if (std::strcmp(deck_[i].contract, cur_contract) == 0 &&
             std::strcmp(deck_[i].token_id, cur_token) == 0) {
@@ -600,11 +633,20 @@ class TezzeraArtTile : public tessera::Tile {
   void render_status_only() {
     if (!note_) return;
     const bool has_valid = !wallets_.empty() || !contracts_.empty();
-    const tessera::Text effective_wait =
-        (extra_failed_ && wallet_items_.empty()) ? tessera::Text("failed") : wait_;
-    const std::string msg =
-        status_line(plugin_, "", has_valid, invalid_source_, effective_wait,
-                    has_any_data_, deck_.size(), img_failed_);
+    const bool has_any_data =
+        (received_sorted_wallet_ ? saw_sorted_wallet_items_ : saw_wallet_items_) ||
+        saw_contract_items_ || !deck_.empty();
+    const bool received_response =
+        wallets_.empty() ? received_contract_
+                         : (received_sorted_wallet_ || received_wallet_feed_ || received_contract_);
+    const char *effective_wait = wait_.c_str();
+    if (wallets_.empty()) {
+      effective_wait = (extra_failed_ && !received_contract_) ? "failed" : "";
+    } else if (extra_failed_ && !saw_wallet_items_ && !saw_sorted_wallet_items_) {
+      effective_wait = "failed";
+    }
+    const std::string msg = status_line(plugin_, has_valid, invalid_source_, effective_wait,
+                                        received_response, has_any_data, deck_.size(), img_failed_);
     if (!msg.empty()) {
       ui::set_text(note_, msg);
       lv_obj_remove_flag(note_, LV_OBJ_FLAG_HIDDEN);
@@ -654,7 +696,7 @@ class TezzeraArtTile : public tessera::Tile {
       if (note_) lv_obj_add_flag(note_, LV_OBJ_FLAG_HIDDEN);
       if (title_) ui::set_text(title_, title);
       if (sub_meta_) {
-        std::string col = artwork_collection_text(art);
+        std::string col = artwork_collection_text(art, plugin_->text("media_aleatory"));
         if (art.token_id[0]) {
           if (!col.empty()) col += "  ";
           col += plugin_->text("token_prefix");
@@ -681,8 +723,14 @@ class TezzeraArtTile : public tessera::Tile {
   bool requested_once_ = false;
   bool extra_responded_ = false;
   bool extra_failed_ = false;
-  bool has_any_data_ = false;
+  bool received_wallet_feed_ = false;
+  bool received_sorted_wallet_ = false;
+  bool received_contract_ = false;
+  bool saw_wallet_items_ = false;
+  bool saw_sorted_wallet_items_ = false;
+  bool saw_contract_items_ = false;
   bool img_failed_ = false;
+  size_t max_items_ = kMaxDeckItemsLowRam;
   SortMethod sort_ = SortMethod::NEWEST;
   MediaFilter filter_ = MediaFilter::ALL;
   int interval_ = 60;
@@ -700,9 +748,6 @@ class TezzeraArtTile : public tessera::Tile {
   tessera::List<SourceAddr> wallets_;
   tessera::List<SourceAddr> contracts_;
   tessera::List<PendingTag> tags_;
-  tessera::List<Artwork> wallet_items_;
-  tessera::List<Artwork> sorted_wallet_items_;
-  tessera::List<Artwork> contract_items_;
   tessera::List<Artwork> deck_;
 
   lv_obj_t *place_ = nullptr;
@@ -906,7 +951,7 @@ class ArtworkDetailCard : public tessera::Card {
     ui::set_text(title_, art.title[0] ? std::string(art.title) : plugin_->text("untitled"));
     ui::set_text(artist_, std::string(plugin_->text("by_prefix")) + artist_or_short(art, plugin_));
 
-    std::string col = artwork_collection_text(art);
+    std::string col = artwork_collection_text(art, plugin_->text("media_aleatory"));
     if (art.token_id[0]) {
       if (!col.empty()) col += "  ";
       col += plugin_->text("token_prefix");
@@ -990,6 +1035,7 @@ class TezzeraArtSaver : public tessera::Saver {
     step_ = c.step;
     night_ = c.night;
     has_pictures_ = ui::pictures();
+    max_items_ = max_deck_items(has_psram_memory());
     last_nonce_ = plugin_->advance_nonce();
     rng_state_ = mix_seed(esphome::millis() ^ 0xA5A55A5AU,
                           static_cast<uint32_t>(width_ * 17 + height_));
@@ -1140,8 +1186,15 @@ class TezzeraArtSaver : public tessera::Saver {
 
     wait_ = data["wait"] | "";
     if (data["items"].is<JsonArrayConst>()) {
-      parse_artwork_array(data["items"].as<JsonArrayConst>(), wallet_items_);
-      rebuild_deck();
+      if (wait_.empty()) received_wallet_feed_ = true;
+      if (!received_sorted_wallet_) {
+        erase_by_origin(deck_, ArtworkOrigin::WALLET_FEED);
+        bool saw_any = false;
+        merge_artwork_array(data["items"].as<JsonArrayConst>(), ArtworkOrigin::WALLET_FEED,
+                            filter_, max_items_, deck_, saw_any);
+        saw_wallet_items_ = saw_any;
+        finalize_deck();
+      }
     }
     if (!requested_once_) {
       requested_once_ = true;
@@ -1293,14 +1346,13 @@ class TezzeraArtSaver : public tessera::Saver {
       };
       MeasuredItem items[kMaxClockRowItems];
       size_t item_count = 0;
-      const char *ago_now = plugin_->text("ago_now");
-
-      if (row_count_ > 0) {
-        for (size_t i = 0; i < row_count_ && item_count < kMaxClockRowItems; ++i) {
+      const size_t n_items = row_count_;
+      if (n_items > 0) {
+        for (size_t i = 0; i < n_items && item_count < kMaxClockRowItems; ++i) {
           const ClockRowItem &src = row_items_[i];
           MeasuredItem &m = items[item_count];
           if (src.since > 0) {
-            m.text = format_relative_age(epoch, src.since, ago_now);
+            m.text = localized_relative_age(plugin_, epoch, src.since);
           } else {
             m.text = src.text;
           }
@@ -1563,39 +1615,39 @@ class TezzeraArtSaver : public tessera::Saver {
     }
     if (found < 0 || tags_[found].gen != fetch_gen_) return;
     if ((msg["ok"] | false) && msg["result"]["items"].is<JsonArrayConst>()) {
-      tessera::List<Artwork> batch;
-      parse_artwork_array(msg["result"]["items"].as<JsonArrayConst>(), batch);
+      bool saw_any = false;
       if (tags_[found].is_contract) {
         if (contract_gen_ != fetch_gen_) {
-          contract_items_.clear();
+          erase_by_origin(deck_, ArtworkOrigin::CONTRACT);
           contract_gen_ = fetch_gen_;
+          saw_contract_items_ = false;
         }
-        append_unique(contract_items_, batch);
+        merge_artwork_array(msg["result"]["items"].as<JsonArrayConst>(), ArtworkOrigin::CONTRACT,
+                            filter_, max_items_, deck_, saw_any);
+        if (saw_any) saw_contract_items_ = true;
+        received_contract_ = true;
       } else {
         if (sorted_wallet_gen_ != fetch_gen_) {
-          sorted_wallet_items_.clear();
+          erase_by_origin(deck_, ArtworkOrigin::WALLET_FEED);
+          erase_by_origin(deck_, ArtworkOrigin::SORTED_WALLET);
           sorted_wallet_gen_ = fetch_gen_;
+          saw_sorted_wallet_items_ = false;
         }
-        append_unique(sorted_wallet_items_, batch);
+        merge_artwork_array(msg["result"]["items"].as<JsonArrayConst>(),
+                            ArtworkOrigin::SORTED_WALLET, filter_, max_items_, deck_, saw_any);
+        if (saw_any) saw_sorted_wallet_items_ = true;
+        received_sorted_wallet_ = true;
       }
-      rebuild_deck();
+      extra_responded_ = true;
+      finalize_deck();
+      render();
+    } else if (!extra_responded_) {
+      extra_failed_ = true;
       render();
     }
   }
 
-  void rebuild_deck() {
-    tessera::List<Artwork> merged;
-    if (!sorted_wallet_items_.empty()) {
-      append_unique(merged, sorted_wallet_items_);
-    } else {
-      append_unique(merged, wallet_items_);
-    }
-    append_unique(merged, contract_items_);
-    has_any_data_ = !merged.empty();
-    deck_.clear();
-    for (size_t i = 0; i < merged.size(); ++i) {
-      if (matches_filter(merged[i], filter_)) deck_.push_back(merged[i]);
-    }
+  void finalize_deck() {
     sort_list(deck_, sort_, rng_state_);
     if (index_ >= static_cast<int>(deck_.size())) index_ = 0;
     rendition_attempt_ = 0;
@@ -1619,6 +1671,22 @@ class TezzeraArtSaver : public tessera::Saver {
   void render_note() {
     if (!note_) return;
     const bool has_valid = !wallets_.empty() || !contracts_.empty();
+    const bool has_any_data =
+        (received_sorted_wallet_ ? saw_sorted_wallet_items_ : saw_wallet_items_) ||
+        saw_contract_items_ || !deck_.empty();
+    const bool received_response =
+        (step_ == tessera::SaverStep::CLOCK)
+            ? (received_sorted_wallet_ || received_contract_)
+            : (wallets_.empty()
+                   ? received_contract_
+                   : (received_sorted_wallet_ || received_wallet_feed_ || received_contract_));
+    const char *effective_wait = wait_.c_str();
+    if (wallets_.empty()) {
+      effective_wait = (extra_failed_ && !received_contract_) ? "failed" : "";
+    } else if (extra_failed_ && !saw_wallet_items_ && !saw_sorted_wallet_items_) {
+      effective_wait = "failed";
+    }
+
     if (show_clock_) {
       if (step_ == tessera::SaverStep::CLOCK) {
         if (invalid_source_ && !has_valid) {
@@ -1630,9 +1698,9 @@ class TezzeraArtSaver : public tessera::Saver {
         return;
       }
       if (!has_valid || deck_.empty()) {
-        const std::string msg =
-            status_line(plugin_, "", has_valid, invalid_source_, wait_,
-                        has_any_data_, deck_.size(), img_failed_);
+        const std::string msg = status_line(plugin_, has_valid, invalid_source_, effective_wait,
+                                            received_response, has_any_data, deck_.size(),
+                                            img_failed_);
         if (!msg.empty()) {
           ui::set_text(note_, msg);
           lv_obj_remove_flag(note_, LV_OBJ_FLAG_HIDDEN);
@@ -1645,9 +1713,8 @@ class TezzeraArtSaver : public tessera::Saver {
       return;
     }
 
-    const std::string msg =
-        status_line(plugin_, "", has_valid, invalid_source_, wait_,
-                    has_any_data_, deck_.size(), img_failed_);
+    const std::string msg = status_line(plugin_, has_valid, invalid_source_, effective_wait,
+                                        received_response, has_any_data, deck_.size(), img_failed_);
     if (!msg.empty()) {
       ui::set_text(note_, msg);
       lv_obj_remove_flag(note_, LV_OBJ_FLAG_HIDDEN);
@@ -1713,10 +1780,18 @@ class TezzeraArtSaver : public tessera::Saver {
   bool show_seconds_ = false;
   bool invalid_source_ = false;
   bool requested_once_ = false;
-  bool has_any_data_ = false;
+  bool extra_responded_ = false;
+  bool extra_failed_ = false;
+  bool received_wallet_feed_ = false;
+  bool received_sorted_wallet_ = false;
+  bool received_contract_ = false;
+  bool saw_wallet_items_ = false;
+  bool saw_sorted_wallet_items_ = false;
+  bool saw_contract_items_ = false;
   bool img_failed_ = false;
   bool last_show_nav_ = false;
   bool last_deck_empty_ = true;
+  size_t max_items_ = kMaxDeckItemsLowRam;
   ClockScrim scrim_ = ClockScrim::MEDIUM;
   SortMethod sort_ = SortMethod::RANDOM;
   MediaFilter filter_ = MediaFilter::ALL;
@@ -1743,9 +1818,6 @@ class TezzeraArtSaver : public tessera::Saver {
   tessera::List<SourceAddr> wallets_;
   tessera::List<SourceAddr> contracts_;
   tessera::List<PendingTag> tags_;
-  tessera::List<Artwork> wallet_items_;
-  tessera::List<Artwork> sorted_wallet_items_;
-  tessera::List<Artwork> contract_items_;
   tessera::List<Artwork> deck_;
 
   lv_obj_t *place_ = nullptr;
@@ -1894,9 +1966,42 @@ std::string TezzeraPlugin::resolve_artist_name(const Artwork &art) const {
   return format_artist_name(art, find_profile(art.creator), text("unknown_artist"));
 }
 
+void TezzeraPlugin::on_interval(uint32_t now_ms) {
+  prune_stale_profile_requests(now_ms);
+}
+
+void TezzeraPlugin::prune_stale_profile_requests(uint32_t now_ms) {
+  for (size_t i = 0; i < pending_profiles_.size();) {
+    if (!request_timed_out(pending_profiles_[i].sent_ms, now_ms, kProfileReqTimeoutMs)) {
+      ++i;
+      continue;
+    }
+    const PendingProfileReq req = pending_profiles_[i];
+    pending_profiles_.erase(pending_profiles_.begin() + static_cast<ptrdiff_t>(i));
+
+    WalletProfile *p = nullptr;
+    for (size_t j = 0; j < profiles_.size(); ++j) {
+      if (std::strcmp(profiles_[j].address, req.address) == 0) {
+        p = &profiles_[j];
+        break;
+      }
+    }
+    if (!p) continue;
+    p->updated_ms = now_ms == 0 ? 1U : now_ms;
+    if (!req.is_alias) {
+      p->domain_pending = false;
+      p->domain_done = true;
+    } else {
+      p->alias_pending = false;
+      p->alias_done = true;
+    }
+  }
+}
+
 void TezzeraPlugin::ensure_profile(const char *address) {
   if (classify_address(address) != AddressKind::WALLET) return;
   const uint32_t now = esphome::millis();
+  prune_stale_profile_requests(now);
 
   int idx = -1;
   for (size_t i = 0; i < profiles_.size(); ++i) {
@@ -1913,7 +2018,8 @@ void TezzeraPlugin::ensure_profile(const char *address) {
       p.alias_done = false;
     }
   } else {
-    if (profiles_.size() >= kMaxProfileCache) {
+    const size_t max_cache = max_profile_cache(has_psram_memory());
+    if (profiles_.size() >= max_cache) {
       int evict = -1;
       uint32_t oldest_age = 0;
       for (size_t i = 0; i < profiles_.size(); ++i) {
@@ -1936,11 +2042,13 @@ void TezzeraPlugin::ensure_profile(const char *address) {
   WalletProfile &p = profiles_[idx];
   if (pending_profiles_.size() >= kMaxInFlightProfiles) return;
 
+  const uint32_t sent_stamp = now == 0 ? 1U : now;
   if (!p.domain_done && !p.domain_pending) {
     const uint32_t re = send_domain_resolve(this, p.address);
     if (re) {
       PendingProfileReq req;
       req.req_id = re;
+      req.sent_ms = sent_stamp;
       copy_utf8(req.address, sizeof(req.address), p.address);
       req.is_alias = false;
       pending_profiles_.push_back(req);
@@ -1951,6 +2059,7 @@ void TezzeraPlugin::ensure_profile(const char *address) {
     if (re) {
       PendingProfileReq req;
       req.req_id = re;
+      req.sent_ms = sent_stamp;
       copy_utf8(req.address, sizeof(req.address), p.address);
       req.is_alias = true;
       pending_profiles_.push_back(req);

@@ -13,7 +13,13 @@ Display Tezos FA2 and FA1.2 artwork from your wallets or favorite contracts on a
 - **Tezos Gallery screensaver**: dark full-glass standby frame with the same full digital clock overlay (toggle on/off, **Show date**, **Show seconds**, and **Backdrop dimming**), optional artwork caption, and touch-safe **Prev**/**Next** controls that advance art without waking the screen.
 - **Automatic artist identity resolution**: modeled on `hack.tez`, resolves creator wallet addresses to their `.tez` reverse record, primary `.hack.tez` domain, or TzKT ecosystem alias before falling back to a shortened address.
 - **Native Aleatory (`ALEATORY-001`) support**: detects `ALEA` tokens, classifies canonical captures as stills (included under **Stills only**), derives generator collection names, labels them `Aleatory`, and prefers `https://aleatory.art/api/thumb/{contract}/{tokenId}` with automatic fallback to `assets.objkt.media`.
-- **No-picture boards**: on smaller boards without picture memory (such as the 2.8-inch CYD), tiles cleanly show an editorial metadata placard instead of a blank card.
+- **No-picture boards**: on smaller boards without picture memory (such as the 2.8-inch CYD), tiles cleanly show an editorial metadata placard instead of a blank card and automatically cap cached artworks (6) and artist profiles (8) to fit low-RAM budgets.
+
+## Content notice
+
+Anyone can send a token to a public Tezos wallet address, and Tezzera's wallet feed shows the newest tokens held by that address. Unsolicited spam or adult/NSFW imagery sent to a public wallet can therefore appear on a shared or living-room screen. The **Media filter** only checks file type (MIME type) — it does **not** moderate image content.
+
+For curated wall displays where you want full control over what appears, prefer **Collection contracts (`KT1`)** or a dedicated display wallet that you keep clean.
 
 ## Set up
 
