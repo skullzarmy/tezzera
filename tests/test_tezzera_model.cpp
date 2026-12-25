@@ -16,8 +16,6 @@ static Artwork make_art(const char *contract, const char *token_id, const char *
   copy_utf8(a.token_id, sizeof(a.token_id), token_id);
   copy_utf8(a.title, sizeof(a.title), title);
   copy_utf8(a.standard, sizeof(a.standard), std_name);
-  copy_utf8(a.primary_mime, sizeof(a.primary_mime), mime0);
-  copy_utf8(a.secondary_mime, sizeof(a.secondary_mime), mime1);
   a.width = w;
   a.height = h;
   a.file_size = size;
@@ -332,11 +330,10 @@ static void test_aleatory_support() {
   copy_utf8(alea.token_id, sizeof(alea.token_id), "0");
   copy_utf8(alea.title, sizeof(alea.title), "Boring 9X9 #1");
   copy_utf8(alea.standard, sizeof(alea.standard), "fa2");
-  copy_utf8(alea.symbol, sizeof(alea.symbol), "ALEA");
-  alea.is_aleatory = true;
+  alea.is_aleatory = is_aleatory_symbol("ALEA");
   alea.width = 1000;
   alea.height = 1000;
-  alea.media_kind = classify_media("", "", alea.symbol);
+  alea.media_kind = classify_media("", "", "ALEA");
 
   assert(matches_filter(alea, MediaFilter::ALL));
   assert(matches_filter(alea, MediaFilter::STILLS_AND_GIFS));
@@ -344,12 +341,14 @@ static void test_aleatory_support() {
   assert(std::strcmp(media_badge_key(alea), "media_aleatory") == 0);
 
   // Generator collection extraction from Aleatory title convention
-  assert(extract_aleatory_collection("Boring 9X9 #1") == "Boring 9X9");
-  assert(extract_aleatory_collection("Prancer 3D #1 \xc2\xb7 Weroxie") == "Prancer 3D");
-  assert(extract_aleatory_collection("Algorithm - Mycelial Atlas #6") == "Algorithm - Mycelial Atlas");
-  assert(extract_aleatory_collection("No Number") == "Aleatory");
-  assert(extract_aleatory_collection("") == "Aleatory");
-  assert(artwork_collection_text(alea) == "Boring 9X9");
+  assert(extract_aleatory_collection("Boring 9X9 #1", "Aleatory") == "Boring 9X9");
+  assert(extract_aleatory_collection("Prancer 3D #1 \xc2\xb7 Weroxie", "Aleatory") == "Prancer 3D");
+  assert(extract_aleatory_collection("Algorithm - Mycelial Atlas #6", "Aleatory") ==
+         "Algorithm - Mycelial Atlas");
+  assert(extract_aleatory_collection("No Number", "Aleatory") == "Aleatory");
+  assert(extract_aleatory_collection("", "Aleatory") == "Aleatory");
+  assert(extract_aleatory_collection("No Number").empty());
+  assert(artwork_collection_text(alea, "Aleatory") == "Boring 9X9");
 
   copy_utf8(alea.contract_alias, sizeof(alea.contract_alias), "Custom Alias");
   assert(artwork_collection_text(alea) == "Custom Alias");
@@ -414,15 +413,21 @@ static void test_clock_overlay_helpers() {
   ClockParts p7 = split_clock_text("   ", 10, true);
   assert(p7.digits[0] == '\0' && p7.ampm[0] == '\0');
 
-  // Relative age buckets and clock skew handling
-  assert(format_relative_age(1000, 0, "now") == "now");
-  assert(format_relative_age(1000, 1200, "now") == "now");
-  assert(format_relative_age(1000, 999, nullptr) == "just now");
-  assert(format_relative_age(1059, 1000, "") == "just now");
-  assert(format_relative_age(1060, 1000, "just now") == "1 min ago");
-  assert(format_relative_age(1300, 1000, "just now") == "5 min ago");
-  assert(format_relative_age(4600, 1000, "just now") == "1 h ago");
-  assert(format_relative_age(1000 + 86400U * 2U, 1000, "just now") == "2 d ago");
+  // Relative age classification (language-free; strings come from translations/)
+  RelativeAge a0 = compute_relative_age(1000, 0);
+  assert(a0.unit == AgeUnit::NOW && a0.value == 0);
+  RelativeAge a1 = compute_relative_age(1000, 1200);
+  assert(a1.unit == AgeUnit::NOW && a1.value == 0);
+  RelativeAge a2 = compute_relative_age(1059, 1000);
+  assert(a2.unit == AgeUnit::NOW && a2.value == 0);
+  RelativeAge a3 = compute_relative_age(1060, 1000);
+  assert(a3.unit == AgeUnit::MINUTES && a3.value == 1);
+  RelativeAge a4 = compute_relative_age(1300, 1000);
+  assert(a4.unit == AgeUnit::MINUTES && a4.value == 5);
+  RelativeAge a5 = compute_relative_age(4600, 1000);
+  assert(a5.unit == AgeUnit::HOURS && a5.value == 1);
+  RelativeAge a6 = compute_relative_age(1000 + 86400U * 2U, 1000);
+  assert(a6.unit == AgeUnit::DAYS && a6.value == 2);
 
   // Wallet sort params use lastTime on /v1/tokens/balances
   const SortParams w_old = tzkt_wallet_sort_params(SortMethod::OLDEST);
@@ -431,6 +436,47 @@ static void test_clock_overlay_helpers() {
   assert(std::strcmp(w_new.dir, "desc") == 0 && std::strcmp(w_new.field, "lastTime") == 0);
   const SortParams w_pop = tzkt_wallet_sort_params(SortMethod::POPULAR);
   assert(std::strcmp(w_pop.dir, "desc") == 0 && std::strcmp(w_pop.field, "transfersCount") == 0);
+}
+
+static void test_memory_timeouts_and_status() {
+  static_assert(sizeof(Artwork) <= 224, "Artwork struct must remain compact for low-RAM boards");
+  assert(max_deck_items(true) == kMaxDeckItemsPsram);
+  assert(max_deck_items(false) == kMaxDeckItemsLowRam);
+  assert(max_deck_items(false) < max_deck_items(true));
+  assert(max_profile_cache(true) == kMaxProfileCachePsram);
+  assert(max_profile_cache(false) == kMaxProfileCacheLowRam);
+  assert(max_profile_cache(false) < max_profile_cache(true));
+
+  // Wraparound-safe profile request timeout
+  assert(!request_timed_out(0U, 50000U, 15000U));
+  assert(!request_timed_out(1000U, 15999U, 15000U));
+  assert(request_timed_out(1000U, 16000U, 15000U));
+  assert(!request_timed_out(0xFFFFF000U, 0x00000100U, 0x2000U));
+  assert(request_timed_out(0xFFFFF000U, 0x00001000U, 0x2000U));
+
+  // Status message state machine (including empty wallet -> empty_collection)
+  assert(std::strcmp(status_message_key(false, false, "", false, false, 0, false),
+                     "empty_setup") == 0);
+  assert(std::strcmp(status_message_key(false, true, "", false, false, 0, false),
+                     "invalid_source") == 0);
+  assert(std::strcmp(status_message_key(true, false, "failed", false, false, 0, false),
+                     "failed") == 0);
+  assert(std::strcmp(status_message_key(true, false, "not_filled", true, false, 0, false),
+                     "loading") == 0);
+  assert(std::strcmp(status_message_key(true, false, "asking", true, false, 0, false),
+                     "loading") == 0);
+  assert(std::strcmp(status_message_key(true, false, "", false, false, 0, false),
+                     "loading") == 0);
+  assert(std::strcmp(status_message_key(true, false, "", true, false, 0, false),
+                     "empty_collection") == 0);
+  assert(std::strcmp(status_message_key(true, false, "too_large", false, false, 0, false),
+                     "failed") == 0);
+  assert(std::strcmp(status_message_key(true, false, "", true, true, 0, false),
+                     "no_matches") == 0);
+  assert(std::strcmp(status_message_key(true, false, "", true, true, 2, true),
+                     "image_unavailable") == 0);
+  assert(std::strcmp(status_message_key(true, false, "", true, true, 2, false),
+                     "") == 0);
 }
 
 int main() {
@@ -442,6 +488,7 @@ int main() {
   test_wallet_profile_normalization();
   test_aleatory_support();
   test_clock_overlay_helpers();
+  test_memory_timeouts_and_status();
   std::puts("test_tezzera_model: ALL PASSED");
   return 0;
 }

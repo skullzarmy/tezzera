@@ -60,6 +60,37 @@ struct ClockRowItem {
   uint32_t since = 0;
 };
 
+enum class ArtworkOrigin : uint8_t {
+  WALLET_FEED = 0,
+  SORTED_WALLET = 1,
+  CONTRACT = 2,
+};
+
+enum class AgeUnit : uint8_t {
+  NOW = 0,
+  MINUTES = 1,
+  HOURS = 2,
+  DAYS = 3,
+};
+
+struct RelativeAge {
+  AgeUnit unit = AgeUnit::NOW;
+  uint32_t value = 0;
+};
+
+inline constexpr size_t kMaxDeckItemsPsram = 24;
+inline constexpr size_t kMaxDeckItemsLowRam = 6;
+inline constexpr size_t kMaxProfileCachePsram = 32;
+inline constexpr size_t kMaxProfileCacheLowRam = 8;
+
+inline size_t max_deck_items(bool has_psram) {
+  return has_psram ? kMaxDeckItemsPsram : kMaxDeckItemsLowRam;
+}
+
+inline size_t max_profile_cache(bool has_psram) {
+  return has_psram ? kMaxProfileCachePsram : kMaxProfileCacheLowRam;
+}
+
 struct SortParams {
   const char *dir;
   const char *field;
@@ -67,22 +98,21 @@ struct SortParams {
 
 // Fixed-size POD-friendly record safe to store inside tessera::List in PSRAM
 // without heap-allocated std::string members competing for internal Wi-Fi RAM.
+// MIME strings and token symbol are classified during parsing and intentionally omitted.
 struct Artwork {
   char contract[40] = {};
-  char contract_alias[52] = {};
-  char token_id[32] = {};
+  char contract_alias[44] = {};
+  char token_id[24] = {};
   char standard[8] = {};
-  char title[52] = {};
-  char symbol[16] = {};
+  char title[48] = {};
   char creator[40] = {};
-  char primary_mime[36] = {};
-  char secondary_mime[36] = {};
   uint16_t width = 0;
   uint16_t height = 0;
   uint32_t file_size = 0;
   uint32_t timestamp = 0;
   uint32_t transfers = 0;
   MediaKind media_kind = MediaKind::UNKNOWN;
+  ArtworkOrigin origin = ArtworkOrigin::WALLET_FEED;
   bool is_aleatory = false;
 };
 
@@ -436,21 +466,38 @@ inline ClockParts split_clock_text(const char *clock_text, int second, bool show
   return out;
 }
 
-inline std::string format_relative_age(uint32_t now_epoch, uint32_t since_epoch,
-                                       const char *now_label) {
-  const char *fallback_now = (now_label && now_label[0]) ? now_label : "just now";
-  if (since_epoch == 0 || now_epoch <= since_epoch) return std::string(fallback_now);
+inline RelativeAge compute_relative_age(uint32_t now_epoch, uint32_t since_epoch) {
+  if (since_epoch == 0 || now_epoch <= since_epoch) return {AgeUnit::NOW, 0};
   const uint32_t diff = now_epoch - since_epoch;
-  if (diff < 60U) return std::string(fallback_now);
-  char buf[24];
-  if (diff < 3600U) {
-    std::snprintf(buf, sizeof(buf), "%u min ago", static_cast<unsigned>(diff / 60U));
-  } else if (diff < 86400U) {
-    std::snprintf(buf, sizeof(buf), "%u h ago", static_cast<unsigned>(diff / 3600U));
-  } else {
-    std::snprintf(buf, sizeof(buf), "%u d ago", static_cast<unsigned>(diff / 86400U));
+  if (diff < 60U) return {AgeUnit::NOW, 0};
+  if (diff < 3600U) return {AgeUnit::MINUTES, diff / 60U};
+  if (diff < 86400U) return {AgeUnit::HOURS, diff / 3600U};
+  return {AgeUnit::DAYS, diff / 86400U};
+}
+
+inline bool request_timed_out(uint32_t sent_ms, uint32_t now_ms, uint32_t timeout_ms) {
+  return sent_ms != 0 && static_cast<uint32_t>(now_ms - sent_ms) >= timeout_ms;
+}
+
+inline const char *status_message_key(bool has_valid_sources, bool saw_invalid, const char *wait,
+                                      bool received_response, bool has_any_data,
+                                      size_t filtered_count, bool img_failed) {
+  if (!has_valid_sources) {
+    return saw_invalid ? "invalid_source" : "empty_setup";
   }
-  return std::string(buf);
+  const bool wait_empty = (!wait || !wait[0]);
+  if (!has_any_data) {
+    if (!wait_empty && std::strcmp(wait, "failed") == 0) return "failed";
+    if (!wait_empty && (std::strcmp(wait, "not_filled") == 0 || std::strcmp(wait, "asking") == 0)) {
+      return "loading";
+    }
+    if (received_response) return "empty_collection";
+    if (wait_empty) return "loading";
+    return "failed";
+  }
+  if (filtered_count == 0) return "no_matches";
+  if (img_failed) return "image_unavailable";
+  return "";
 }
 
 inline uint32_t xorshift32(uint32_t &state) {
@@ -591,7 +638,7 @@ inline const char *artwork_display_artist(const Artwork &art) {
 }
 
 // Derive generator collection name from Aleatory's "[Collection] #[n]" title format.
-inline std::string extract_aleatory_collection(const char *title) {
+inline std::string extract_aleatory_collection(const char *title, const char *fallback = "") {
   if (title && title[0]) {
     const char *p = title;
     while ((p = std::strstr(p, " #")) != nullptr) {
@@ -603,12 +650,12 @@ inline std::string extract_aleatory_collection(const char *title) {
       p += 2;
     }
   }
-  return "Aleatory";
+  return fallback ? std::string(fallback) : std::string();
 }
 
-inline std::string artwork_collection_text(const Artwork &art) {
+inline std::string artwork_collection_text(const Artwork &art, const char *aleatory_fallback = "") {
   if (art.contract_alias[0]) return std::string(art.contract_alias);
-  if (art.is_aleatory) return extract_aleatory_collection(art.title);
+  if (art.is_aleatory) return extract_aleatory_collection(art.title, aleatory_fallback);
   return short_address(art.contract);
 }
 

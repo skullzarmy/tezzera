@@ -1,5 +1,5 @@
 id: tezzera
-version: 0.4.0
+version: 0.5.0
 api: "0.31"
 icon: palette
 maintainer: skullzarmy
@@ -115,7 +115,7 @@ tiles:
     name: tile_name
     icon: palette
     sizes: { min: 1x1, max: 4x4, full: true }
-    memory: 2800
+    memory: 6400
     pictures: 1
     data: wallet_feed
     example: tile_example
@@ -172,7 +172,7 @@ savers:
     name: saver_name
     icon: palette
     step: own
-    memory: 2200
+    memory: 6800
     pictures: 1
     taps: true
     data: wallet_feed
@@ -230,7 +230,7 @@ savers:
     name: saver_clock_name
     icon: clock-outline
     step: clock
-    memory: 2200
+    memory: 7200
     pictures: 1
     taps: true
     example: saver_clock_example

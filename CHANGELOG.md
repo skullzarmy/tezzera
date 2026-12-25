@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0 - 2026-12-24
+- Added a clear **Content notice** in the README, plugin option hints, and docs site explaining that anyone can send tokens to a public wallet address (so spam or adult imagery can appear) and recommending curated `KT1` collection contracts for shared or living-room displays.
+- Compacted `Artwork` from 332 bytes to 212 bytes (dropped unused MIME/symbol buffers) and refactored tiles and savers to maintain a single `deck_` list instead of four separate lists.
+- Raised manifest `memory:` budgets honestly (`art: 6400`, `gallery: 6800`, `clock: 7200`) and capped non-PSRAM boards (e.g. CYD) to 6 cached artworks and 8 cached profiles via `hw::caps()`.
+- Moved all on-screen relative age text (`{n} min ago`, `{n} h ago`, `{n} d ago`) and the Aleatory collection fallback into `translations/en.json` (rule 10).
+- Added a 15-second timeout (`on_interval` + `ensure_profile`) to `pending_profiles_` so unanswered domain/alias lookups never block future artist resolution.
+- Added an explicit `empty_collection` (`"No artworks found"`) state so empty wallets and contracts stop showing `"Loading Tezos art..."` once a response arrives.
+
 ## 0.4.0 - 2026-12-21
 - Added **Tezos Art Clock** (`step: clock`), a native Tessera Clock face selectable under **Settings > Screensaver > Clock > Face** that preserves all built-in Clock drawer options (outside temperature and up to 4 Home Assistant entities in the bottom row, 12h/24h format with baseline-aligned AM/PM, and localized date) overlaid on rotating Tezos art.
 - Upgraded **Tezos Gallery** (`step: own`) from the compact top-right corner timestamp to the full standard digital clock overlay with a toggle on/off plus **Show date**, **Show seconds**, and **Backdrop dimming** (`None`, `Light`, `Medium`, `Dark`, with automatic night boost).

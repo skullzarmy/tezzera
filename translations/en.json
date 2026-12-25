@@ -31,7 +31,11 @@
     "transfers": "{n} transfers",
     "transfers_one": "1 transfer",
     "source_count": "{n} sources",
-    "ago_now": "just now"
+    "ago_now": "just now",
+    "ago_minutes": "{n} min ago",
+    "ago_hours": "{n} h ago",
+    "ago_days": "{n} d ago",
+    "empty_collection": "No artworks found"
   },
   "app": {
     "name": "Tezzera",
@@ -48,9 +52,9 @@
     "setting_next": "Next artwork",
     "setting_next_hint": "Immediately advance every active Tezzera tile and screensaver.",
     "opt_wallets": "Wallet addresses",
-    "opt_wallets_hint": "One or more Tezos wallet addresses (tz1, tz2, tz3, or tz4).",
+    "opt_wallets_hint": "One or more public Tezos wallets (tz1-tz4). Anyone can send tokens to a public wallet, so spam or adult images may appear; use KT1 collection contracts for curated wall displays.",
     "opt_contracts": "Contract addresses",
-    "opt_contracts_hint": "One or more Tezos FA2 or FA1.2 collection contracts (KT1).",
+    "opt_contracts_hint": "One or more curated Tezos FA2 or FA1.2 collection contracts (KT1). Recommended for shared or living-room displays.",
     "opt_sort": "Sort order",
     "opt_sort_hint": "Choose how artworks are ordered, including Fisher-Yates random shuffle.",
     "sort_newest": "Newest",

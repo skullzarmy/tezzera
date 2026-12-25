@@ -28,6 +28,7 @@ struct ProfileSubscriber {
 
 struct PendingProfileReq {
   uint32_t req_id = 0;
+  uint32_t sent_ms = 0;
   char address[40] = {};
   bool is_alias = false;
 };
@@ -47,6 +48,7 @@ class TezzeraPlugin : public Component, public tessera::Plugin {
  public:
   void setup() override;
   float get_setup_priority() const override { return setup_priority::DATA; }
+  void on_interval(uint32_t now_ms) override;
   bool settings(tessera::SettingsPage &page) override;
   void on_message(JsonObjectConst message) override;
 
@@ -73,6 +75,7 @@ class TezzeraPlugin : public Component, public tessera::Plugin {
   const WalletProfile *find_profile(const char *address) const;
   std::string resolve_artist_name(const Artwork &art) const;
   void ensure_profile(const char *address);
+  void prune_stale_profile_requests(uint32_t now_ms);
 
   // Shared active deck for ArtworkDetailCard (open from a tile or standalone).
   ActiveDeck &deck() { return deck_; }
